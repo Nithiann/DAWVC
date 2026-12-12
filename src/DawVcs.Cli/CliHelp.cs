@@ -129,7 +129,7 @@ internal static class CliHelp
             _ => null
         };
         if (guide is null) return;
-        if (command.Subcommands.Any()) context.Output.WriteLine();
+        if (command.Subcommands.Count > 0) context.Output.WriteLine();
         context.Output.WriteLine(guide);
     }
 }
