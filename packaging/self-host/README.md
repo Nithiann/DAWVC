@@ -33,6 +33,11 @@ If the NAS only provides SMB, run the receiver on a compatible PC or server.
 A mounted share needs separate lock and rename qualification across writers.
 A share alone cannot run the SSH receiver.
 
+Check the available commands offline from the extracted directory with
+`dotnet dawvc.dll --help`. For the SSH policy path and forced command example,
+use `dotnet dawvc.dll serve --help`. In examples that start with `dawvc`,
+substitute the absolute paths to dotnet and dawvc.dll on the host.
+
 ## 2. Create a bare repository
 
 Start from an existing DAWVC project with a commit on main. Make it readable

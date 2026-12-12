@@ -272,7 +272,9 @@ dawvc pull --dry-run
 dawvc pull
 ```
 
-Fetch retrieves and verifies history and updates remote-tracking references. Pull fetches its selected source and integrates a fast-forward update into the active local branch.
+Fetch defaults to `origin` and all its branches, even with a different
+upstream configured for Push and Pull. Use `dawvc fetch studio` to select
+the remote named `studio`. Fetch retrieves and verifies history and updates remote-tracking references. Pull fetches its selected source and integrates a fast-forward update into the active local branch.
 
 Fresh Fetch/Pull previews read current remote advertisements and bounded commit/snapshot metadata. They work with missing or stale tracking references.
 
@@ -371,7 +373,19 @@ See [FL Studio Search Paths & Relinking](Docs/FLStudio_Search_Paths_Relinking.md
 
 ## CLI overview
 
-Use `dawvc <command> --help` for exact arguments and options.
+Start with `dawvc --help` or `dawvc -h`. Add `--help` after a command or
+subcommand for its arguments, options and examples. These help commands
+work outside a repository and do not contact a host.
+
+| Task | Local help |
+| --- | --- |
+| Connect to an existing host | `dawvc clone --help` or `dawvc remote add --help` |
+| Check protocol negotiation and set an upstream | `dawvc remote --help` and `dawvc remote track --help` |
+| Preview changes and check access requirements | `dawvc fetch --help`, `dawvc pull --help`, `dawvc push --help` |
+| Resolve divergent histories | `dawvc merge --help` |
+| Provision storage and configure the SSH receiver | `dawvc init --help` and `dawvc serve --help` |
+
+### Command reference
 
 | Command | Purpose |
 | --- | --- |
@@ -389,7 +403,7 @@ Use `dawvc <command> --help` for exact arguments and options.
 | `dawvc remote add <name> <url>` | Configure a remote. |
 | `dawvc remote remove <name>` | Remove a configured remote. |
 | `dawvc remote list` | List configured remotes. |
-| `dawvc remote track <name> <branch>` | Configure a local branch's upstream. |
+| `dawvc remote track <name> <branch> [--local-branch <local>]` | Configure a local branch's upstream. |
 | `dawvc fetch [remote] [branch]` | Retrieve remote history and update tracking refs. |
 | `dawvc pull [remote] [branch]` | Fetch and integrate into the active local branch. |
 | `dawvc push [remote] [branch]` | Publish committed history with fast-forward protection. |
@@ -398,7 +412,7 @@ Use `dawvc <command> --help` for exact arguments and options.
 | `dawvc doctor` | Report project dependency and environment health. |
 | `dawvc bind <dependency-id> <path>` | Bind a recorded dependency to a local resource. |
 | `dawvc fsck` | Verify repository objects and history integrity. |
-| `dawvc serve` | Serve configured repositories through an SSH stdio session. |
+| `dawvc serve [--config <path>]` | Serve configured aliases for one authenticated SSH session. |
 
 Complete reference: [CLI Command Reference](Docs/CLI_Reference.md).
 

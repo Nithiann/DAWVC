@@ -14,6 +14,30 @@ Clients need DAWVC and the OpenSSH client (`ssh`) in PATH. SSH starts a temporar
 
 For custom storage or identity services, see [Connecting a host](Hosting_Adapter.md).
 
+## Finding help offline
+
+Run `dawvc serve --help` on the host for the forced command and default policy
+location. With the extracted kit use `dotnet /opt/dawvc/dawvc.dll serve --help`.
+This prints help and exits without opening a session. Use `dawvc init --help`
+for empty bare provisioning or `dawvc clone --help` to copy history too.
+
+On the client, `dawvc remote --help` explains version negotiation. For example,
+after verifying the host key and configuring the SSH agent, run these commands
+from the original repository on the main branch. Replace the account, host,
+port and alias with your own.
+
+```sh
+dawvc remote add studio dawvc://alice@studio:2222/projects/song
+dawvc remote track studio main
+dawvc fetch studio
+dawvc push --dry-run
+```
+
+The first two commands only change local settings. Fetch needs read access.
+The push preview contacts the host and requires write permission, even though
+it leaves the remote branch unchanged. A read-only user can still clone,
+fetch and pull. See `dawvc remote track --help` for a different local branch.
+
 ## Protocol compatibility
 
 The CLI first requests [SSH v2](Remote_Protocol_v2.md). The receiver reports
