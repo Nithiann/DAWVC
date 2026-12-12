@@ -478,6 +478,7 @@ Independent clients can reuse the engine through `DawVcs.Bootstrap`. See [Engine
 ### Architecture and development
 
 - [Engine Integration](Docs/Engine_Integration.md)
+- [Embedding the receiver with custom storage and authorization](Docs/Hosting_Adapter.md)
 - [SSH protocol v2 and capability negotiation](Docs/Remote_Protocol_v2.md)
 - [SSH protocol v1 and shared transfer rules](Docs/Remote_Protocol.md)
 - [Technical Design](Docs/Technical%20Design.md)

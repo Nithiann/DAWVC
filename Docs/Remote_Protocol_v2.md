@@ -8,6 +8,8 @@ repository identity, refs, binary transfers, closure checks, atomic publication
 and errors. The following rules replace its version and hello requirements.
 No repository, object or SSH command changes are required.
 
+Hosts embedding the .NET receiver can use the [host adapter guide](Hosting_Adapter.md).
+
 ## Selecting a version
 
 The client offers one exact version per connection, highest preference first.

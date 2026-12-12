@@ -13,16 +13,16 @@ internal sealed record WireCapabilities
     public required int SessionTimeoutSeconds { get; init; }
     public required string[] Features { get; init; }
 
-    public static WireCapabilities Advertise(ServeConfiguration policy, HostedRepository repository) => new()
+    public static WireCapabilities Advertise(ReceiverLimits policy, bool canWrite) => new()
     {
         Versions = [2, 1],
         Read = true,
-        Write = repository.AllowPush,
+        Write = canWrite,
         MaxObjectBytes = policy.MaxObjectBytes,
         MaxTransferBytes = policy.MaxTransferBytes,
         MaxRequests = policy.MaxRequests,
         SessionTimeoutSeconds = policy.SessionTimeoutSeconds,
-        Features = repository.AllowPush ? ["validate"] : []
+        Features = canWrite ? ["validate"] : []
     };
 
     public RemoteCapabilities Negotiate()

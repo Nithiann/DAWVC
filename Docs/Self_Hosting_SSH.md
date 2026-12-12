@@ -7,6 +7,8 @@ client (`ssh`) in PATH. No permanent DAWVC daemon runs: SSH starts a temporary
 must be online and reachable. Standard GitHub/GitLab Git endpoints do not speak
 this protocol; a future hosted UI can use the same DAWVC receiver.
 
+For custom storage or identity services, see [Connecting a host](Hosting_Adapter.md).
+
 ## Protocol compatibility
 
 The CLI first requests [SSH v2](Remote_Protocol_v2.md). The receiver reports

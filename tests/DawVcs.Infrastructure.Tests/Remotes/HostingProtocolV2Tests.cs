@@ -9,8 +9,7 @@ namespace DawVcs.Infrastructure.Tests.Remotes;
 
 public sealed class HostingProtocolV2Tests
 {
-    private static WireCapabilities Offer => WireCapabilities.Advertise(new ServeConfiguration(),
-        new HostedRepository { AllowPush = true });
+    private static WireCapabilities Offer => WireCapabilities.Advertise(new ReceiverLimits(), canWrite: true);
 
     [Fact]
     public void Fallback_RequiresPlainLegacyIncompatibility()
