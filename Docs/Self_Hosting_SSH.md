@@ -1,11 +1,20 @@
 # Self-hosting DAWVC over SSH
 
-PC, NAS and server hosting use the same protocol. The host needs a compatible .NET
+PC, NAS and server hosting use the same protocol. The reference receiver needs a compatible .NET
 10 DAWVC deployment and an OpenSSH server. Clients need DAWVC and the OpenSSH
 client (`ssh`) in PATH. No permanent DAWVC daemon runs: SSH starts a temporary
 `dawvc serve` process for each connection, which stops after disconnect. The host
 must be online and reachable. Standard GitHub/GitLab Git endpoints do not speak
 this protocol; a future hosted UI can use the same DAWVC receiver.
+
+## Protocol compatibility
+
+The CLI first requests [SSH v2](Remote_Protocol_v2.md). The receiver reports
+effective access, supported versions, push preflight support and session limits
+from the existing policy. No configuration migration is needed. Older clients
+still receive v1 replies. A v1-only receiver that explicitly rejects v2 costs
+one extra SSH connection. A denied alias or read-only policy never triggers
+a version retry.
 
 ## Host configuration
 

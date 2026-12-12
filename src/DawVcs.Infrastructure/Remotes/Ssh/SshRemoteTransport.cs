@@ -19,6 +19,8 @@ public sealed class SshRemoteTransport : IRemoteTransport, IRemotePushTransport
     private Stream? _input;
     private Stream? _output;
     private RemoteHandshake? _handshake;
+    private int _version = 2;
+    private SessionBudget? _budget;
     private bool _faulted;
     private bool _disposed;
     public string RemoteUrl { get; }
@@ -34,6 +36,40 @@ public sealed class SshRemoteTransport : IRemoteTransport, IRemotePushTransport
     private async Task ConnectAsync(CancellationToken ct)
     {
         if (_handshake is not null) return;
+        var reply = await HelloAsync(ct).ConfigureAwait(false);
+        if (IsLegacyRejection(reply))
+        {
+            // A v1 receiver terminates after rejecting the v2 hello.
+            CloseProcess();
+            ct.ThrowIfCancellationRequested();
+            _version = 1;
+            reply = await HelloAsync(ct).ConfigureAwait(false);
+        }
+        CheckReply(reply, hello: true);
+        var capabilities = reply.Capabilities?.Negotiate();
+        if (_version == 2 && capabilities is null)
+            throw new IncompatibleRemoteRepositoryException("Missing SSH v2 host capabilities.");
+        if (reply.Configuration is null || reply.Configuration.Length > 256 * 1024)
+            throw new IncompatibleRemoteRepositoryException("Missing or oversized SSH repository configuration.");
+        var config = YamlRepositoryConfigManager.Parse(reply.Configuration);
+        _handshake = new RemoteHandshake(config.SchemaVersion, config.RepositoryId)
+        {
+            Configuration = config,
+            ProtocolVersion = _version,
+            Capabilities = capabilities
+        };
+        if (capabilities is not null) _budget = new SessionBudget(capabilities);
+    }
+
+    internal static bool IsLegacyRejection(WireResponse reply) =>
+        reply is
+        {
+            Version: 1, Error: "incompatible", Configuration: null, Capabilities: null,
+            Refs: null, Exists: false, Ready: false, Received: false, Length: 0
+        };
+
+    private async Task<WireResponse> HelloAsync(CancellationToken ct)
+    {
         _process = new Process { StartInfo = _startInfo() };
         try
         {
@@ -43,12 +79,13 @@ public sealed class SshRemoteTransport : IRemoteTransport, IRemotePushTransport
         _input = _process.StandardInput.BaseStream;
         _output = _process.StandardOutput.BaseStream;
         _ = DrainErrorsAsync(_process.StandardError);
-        await RemoteWire.WriteAsync(_input, new WireRequest { Operation = "hello", Repository = _address.Repository }, ct).ConfigureAwait(false);
-        var reply = await ReadReplyAsync(ct).ConfigureAwait(false);
-        if (reply.Configuration is null || reply.Configuration.Length > 256 * 1024)
-            throw new IncompatibleRemoteRepositoryException("Missing or oversized SSH repository configuration.");
-        var config = YamlRepositoryConfigManager.Parse(reply.Configuration);
-        _handshake = new RemoteHandshake(config.SchemaVersion, config.RepositoryId) { Configuration = config };
+        await RemoteWire.WriteAsync(_input, new WireRequest
+        {
+            Version = _version,
+            Operation = "hello",
+            Repository = _address.Repository
+        }, ct).ConfigureAwait(false);
+        return await ReadFrameAsync(ct).ConfigureAwait(false);
     }
 
     private static async Task DrainErrorsAsync(StreamReader stderr)
@@ -61,11 +98,16 @@ public sealed class SshRemoteTransport : IRemoteTransport, IRemotePushTransport
         catch (Exception ex) when (ex is IOException or ObjectDisposedException) { }
     }
 
-    private async Task<WireResponse> ReadReplyAsync(CancellationToken ct)
-    {
-        var response = await RemoteWire.ReadAsync<WireResponse>(_output!, ct).ConfigureAwait(false)
+    private async Task<WireResponse> ReadFrameAsync(CancellationToken ct)
+        => await RemoteWire.ReadAsync<WireResponse>(_output!, ct).ConfigureAwait(false)
             ?? throw new RemoteException("SSH connection ended. Check the trusted host key, SSH key access and host DAWVC configuration.");
-        if (response.Version != 1) throw new IncompatibleRemoteRepositoryException("Unsupported DAWVC wire protocol version.");
+
+    private async Task<WireResponse> ReadReplyAsync(CancellationToken ct)
+        => CheckReply(await ReadFrameAsync(ct).ConfigureAwait(false), hello: false);
+
+    private WireResponse CheckReply(WireResponse response, bool hello)
+    {
+        if (response.Version != _version || (response.Capabilities is not null && (!hello || _version != 2))) throw new IncompatibleRemoteRepositoryException("Unsupported DAWVC wire protocol version.");
         switch (response.Error)
         {
             case null: return response;
@@ -80,7 +122,8 @@ public sealed class SshRemoteTransport : IRemoteTransport, IRemotePushTransport
 
     private async Task<WireResponse> ExchangeAsync(WireRequest request, CancellationToken ct)
     {
-        await RemoteWire.WriteAsync(_input!, request, ct).ConfigureAwait(false);
+        _budget?.CheckRequest(request);
+        await RemoteWire.WriteAsync(_input!, request with { Version = _version }, ct).ConfigureAwait(false);
         return await ReadReplyAsync(ct).ConfigureAwait(false);
     }
 
@@ -135,8 +178,9 @@ public sealed class SshRemoteTransport : IRemoteTransport, IRemotePushTransport
             await ConnectAsync(timeout.Token).ConfigureAwait(false);
             var reply = await ExchangeAsync(new WireRequest { Operation = "get", Hash = hash.ToString() }, timeout.Token).ConfigureAwait(false);
             if (!reply.Exists) return null;
-            if (reply.Length < ObjectEnvelopeHeader.HeaderSize || reply.Length - ObjectEnvelopeHeader.HeaderSize > RemoteWire.MaxObjectBytes)
+            if (reply.Length < ObjectEnvelopeHeader.HeaderSize || reply.Length - ObjectEnvelopeHeader.HeaderSize > (_handshake!.Capabilities?.MaxObjectBytes ?? RemoteWire.MaxObjectBytes))
                 throw new InvalidEnvelopeException("Invalid remote object body length.");
+            _budget?.Charge(reply.Length);
             var stream = new RemoteBodyStream(_output!, reply.Length, complete =>
             {
                 if (!complete) Abort();
@@ -180,6 +224,7 @@ public sealed class SshRemoteTransport : IRemoteTransport, IRemotePushTransport
             {
                 var reply = await owner.ExchangeAsync(new WireRequest { Operation = "put", Hash = header.PayloadHash.ToString(), Type = (int)header.ObjectType, Length = (long)header.PayloadLength }, ct).ConfigureAwait(false);
                 if (!reply.Ready) return false;
+                owner._budget?.Charge((long)header.PayloadLength);
                 using var body = new RemoteBodyStream(payload, (long)header.PayloadLength);
                 await body.CopyToAsync(owner._input!, ct).ConfigureAwait(false);
                 if (await payload.ReadAsync(new byte[1], ct).ConfigureAwait(false) != 0) throw new InvalidEnvelopeException("Upload has trailing bytes.");
@@ -198,6 +243,11 @@ public sealed class SshRemoteTransport : IRemoteTransport, IRemotePushTransport
     private void Abort()
     {
         _faulted = true;
+        KillProcess();
+    }
+
+    private void KillProcess()
+    {
         try { if (_process is { HasExited: false }) _process.Kill(entireProcessTree: true); }
         catch (Exception ex) when (ex is InvalidOperationException or Win32Exception) { }
     }
@@ -205,11 +255,18 @@ public sealed class SshRemoteTransport : IRemoteTransport, IRemotePushTransport
     {
         if (_disposed) return;
         _disposed = true;
-        Abort();
+        _faulted = true;
+        CloseProcess();
+    }
+
+    private void CloseProcess()
+    {
+        KillProcess();
         if (_process is not null)
         {
             try { _process.WaitForExit(2000); } catch (InvalidOperationException) { }
             _process.Dispose();
+            _process = null;
         }
     }
 }

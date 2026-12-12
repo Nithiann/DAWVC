@@ -18,11 +18,13 @@ public static class RemoteProtocolServer
         IRemotePushSession? push = null;
         FileSystemRemoteTransport? transport = null;
         long transferred = 0;
+        var version = 1;
         try
         {
             var hello = await RemoteWire.ReadAsync<WireRequest>(input, ct).ConfigureAwait(false);
             if (hello is null) return 0;
-            if (hello.Version != 1 || hello.Operation != "hello") throw new IncompatibleRemoteRepositoryException("Protocol version mismatch.");
+            if (hello.Version is not (1 or 2) || hello.Operation != "hello") throw new IncompatibleRemoteRepositoryException("Protocol version mismatch.");
+            version = hello.Version;
             var alias = hello.Repository ?? throw new RemoteException("Repository alias required.");
             _ = DawVcsAddress.Parse("dawvc://policy/" + alias);
             if (!policy.Repositories.TryGetValue(alias, out var hosted)) throw new PushRejectedException("Repository access denied.");
@@ -30,13 +32,18 @@ public static class RemoteProtocolServer
             FileSystemRemoteTransport.GuardWritablePath(Path.Combine(hosted.Path, "dawvc.yaml"));
             transport = new FileSystemRemoteTransport(hosted.Path);
             var handshake = await transport.HandshakeAsync(ct).ConfigureAwait(false);
-            await RemoteWire.WriteAsync(output, new WireResponse { Configuration = YamlRepositoryConfigManager.ToYaml(handshake.Configuration!) }, ct).ConfigureAwait(false);
+            await RemoteWire.WriteAsync(output, new WireResponse
+            {
+                Version = version,
+                Configuration = YamlRepositoryConfigManager.ToYaml(handshake.Configuration!),
+                Capabilities = version == 2 ? WireCapabilities.Advertise(policy, hosted) : null
+            }, ct).ConfigureAwait(false);
             for (var count = 1; count < policy.MaxRequests; count++)
             {
                 var request = await RemoteWire.ReadAsync<WireRequest>(input, ct).ConfigureAwait(false);
                 if (request is null) return 0;
-                if (request.Version != 1 || request.Repository is not null) throw new IncompatibleRemoteRepositoryException("Protocol state/version mismatch.");
-                var response = new WireResponse();
+                if (request.Version != version || request.Repository is not null) throw new IncompatibleRemoteRepositoryException("Protocol state/version mismatch.");
+                var response = new WireResponse { Version = version };
                 switch (request.Operation)
                 {
                     case "refs":
@@ -120,7 +127,7 @@ public static class RemoteProtocolServer
             try
             {
                 using var errorTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
-                await RemoteWire.WriteAsync(output, new WireResponse { Error = code }, errorTimeout.Token).ConfigureAwait(false);
+                await RemoteWire.WriteAsync(output, new WireResponse { Version = version, Error = code }, errorTimeout.Token).ConfigureAwait(false);
             }
             catch (Exception error) when (error is IOException or OperationCanceledException or ObjectDisposedException) { }
             return 8;

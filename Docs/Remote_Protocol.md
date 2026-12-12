@@ -2,6 +2,8 @@
 
 **Normative SSH hosting specification · HOST-COMPAT-01 · revision 1.0**
 
+See [protocol v2](Remote_Protocol_v2.md) for capability negotiation and legacy fallback.
+
 This document defines wire Version 1 for the DAWVC CLI, engine and independent
 hosts. Any language and storage backend may implement it. SSH authenticates
 the peer. The host MUST enforce repository and operation permissions.

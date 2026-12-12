@@ -199,7 +199,7 @@ The default SSH port is 22.
 
 The repository alias is configured by the host operator. It is not a client-selected filesystem path.
 
-Independent hosts can implement the [DAWVC SSH hosting protocol v1](Docs/Remote_Protocol.md)
+Independent hosts can implement the [DAWVC SSH hosting protocol v2](Docs/Remote_Protocol_v2.md)
 in any language with their own storage and authorization. The CLI and engine
 use the same protocol for Clone, Fetch, Pull and Push. Web interfaces, accounts,
 project provisioning and collaboration services belong to separate hosting projects.
@@ -478,7 +478,8 @@ Independent clients can reuse the engine through `DawVcs.Bootstrap`. See [Engine
 ### Architecture and development
 
 - [Engine Integration](Docs/Engine_Integration.md)
-- [Remote Protocol](Docs/Remote_Protocol.md)
+- [SSH protocol v2 and capability negotiation](Docs/Remote_Protocol_v2.md)
+- [SSH protocol v1 and shared transfer rules](Docs/Remote_Protocol.md)
 - [Technical Design](Docs/Technical%20Design.md)
 - [Requirements](Docs/MVP%20Requirements.md)
 - [Implementation Plan](Docs/Implementation%20plan.md)
