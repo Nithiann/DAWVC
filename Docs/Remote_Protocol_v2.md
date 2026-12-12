@@ -10,6 +10,8 @@ No repository, object or SSH command changes are required.
 
 Hosts embedding the .NET receiver can use the [host adapter guide](Hosting_Adapter.md).
 
+The [host conformance suite](../tests/host-conformance/README.md) includes fixed test vectors and expected results for both versions.
+
 ## Selecting a version
 
 The client offers one exact version per connection, highest preference first.

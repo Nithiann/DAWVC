@@ -5,6 +5,8 @@ and the [shared v1 transfer rules](Remote_Protocol.md). The following adapter
 is for .NET hosts that want to reuse DAWVC's framing and session handling.
 The [filesystem receiver](Self_Hosting_SSH.md) uses the same interface.
 
+Run the [host conformance suite](../tests/host-conformance/README.md) against a disposable repository to check the adapter through its wire interface.
+
 ## Bind the authenticated user
 
 Create an `IRemoteRepositoryHost` per authenticated connection. Obtain the user

@@ -64,6 +64,12 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Check DAWVC v1 host conformance
+        run: python tests/host-conformance/run.py --version 1 --dll src/DawVcs.Cli/bin/Release/net10.0/dawvc.dll
+
+      - name: Check DAWVC v2 host conformance
+        run: python tests/host-conformance/run.py --version 2 --dll src/DawVcs.Cli/bin/Release/net10.0/dawvc.dll
+
       - name: Test acceptance harness guards
         run: python -m unittest discover -s scripts -p "test_preview_acceptance_guards.py"
 
@@ -119,6 +125,12 @@ jobs:
         uses: actions/setup-python@v6
         with:
           python-version: '3.12'
+
+      - name: Check DAWVC v1 host conformance
+        run: python tests/host-conformance/run.py --version 1 --dll src/DawVcs.Cli/bin/Release/net10.0/dawvc.dll
+
+      - name: Check DAWVC v2 host conformance
+        run: python tests/host-conformance/run.py --version 2 --dll src/DawVcs.Cli/bin/Release/net10.0/dawvc.dll
 
       - name: Test acceptance harness guards
         run: python -m unittest discover -s scripts -p "test_preview_acceptance_guards.py"
