@@ -160,8 +160,10 @@ Linux user with `ssh`, `/usr/sbin/sshd` and `ssh-keygen` installed. Set
 temporary host/client keys, a localhost SSH daemon on a free port, isolated
 known_hosts/configuration and test repositories, then cleans them up. It verifies
 real push/clone/fetch/pull, byte identity and rejection of unknown/changed keys.
-No production SSH configuration or account state is changed. The source checkout
-must have secure ancestor ownership/modes, as required by OpenSSH StrictModes.
+No production SSH configuration or account state is changed. The test creates its private
+temporary directory under the current user's home for OpenSSH StrictModes.
+Use [the independent host comparison](../tests/independent-host/README.md)
+to repeat the workflow against Python receivers with and without v2 support.
 
 
 ## Host workspace recovery

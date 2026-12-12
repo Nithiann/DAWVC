@@ -149,6 +149,16 @@ jobs:
       - name: Test acceptance harness guards
         run: python -m unittest discover -s scripts -p "test_preview_acceptance_guards.py"
 
+      - name: Check independent Python host and compare CLI workflows
+        shell: bash
+        run: |
+          python -m pip install -r tests/independent-host/requirements.txt
+          for version in 1 2; do
+            python tests/host-conformance/run.py --version "$version" --command \
+              python tests/independent-host/receiver.py "$RUNNER_TEMP/host-$version.sqlite" tests/independent-host/dawvc.yaml
+          done
+          python scripts/test_ssh_loopback.py --compare-hosts --stdio
+
       - name: Verify sync SIGINT and SSH child cleanup
         run: python scripts/test_sync_cancellation.py
 

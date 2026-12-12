@@ -2,6 +2,8 @@
 
 **Normative SSH hosting specification · HOST-COMPAT-01 · revision 1.0**
 
+See the [host compatibility policy](Host_Compatibility.md) for supported combinations and testing requirements.
+
 See [protocol v2](Remote_Protocol_v2.md) for capability negotiation and legacy fallback.
 
 This document defines wire Version 1 for the DAWVC CLI, engine and independent

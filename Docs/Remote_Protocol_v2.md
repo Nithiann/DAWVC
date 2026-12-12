@@ -2,6 +2,8 @@
 
 **Normative specification · HOST-COMPAT-02 · revision 2.0**
 
+See the [host compatibility policy](Host_Compatibility.md) for supported combinations and testing requirements.
+
 Version 2 adds a repository-specific capability advertisement to hello.
 The [v1 specification](Remote_Protocol.md) continues to define SSH, framing,
 repository identity, refs, binary transfers, closure checks, atomic publication
