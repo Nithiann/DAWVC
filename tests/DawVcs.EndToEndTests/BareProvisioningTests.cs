@@ -276,7 +276,7 @@ public sealed class BareProvisioningTests : IDisposable
         var commit = await CommitAsync("cli source");
         var args = clone ? new[] { "clone", Source, Target, "--bare" }
             : new[] { "init", "--bare", "--from", Source, "--dir", Target };
-        var result = await RunCliAsync(args);
+        var result = await CliProcess.RunAsync(args);
         result.Code.Should().Be(0, result.Output);
         AssertBareLayout();
         File.Exists(Path.Combine(Target, "refs", "heads", "main")).Should().Be(clone);
@@ -299,28 +299,10 @@ public sealed class BareProvisioningTests : IDisposable
             "override-primary" => new[] { "init", "--bare", "--from", Source, "--primary", "other.flp", "--dir", Target },
             _ => new[] { "clone", Source, Target, "--bare", "--force" }
         };
-        var result = await RunCliAsync(args);
+        var result = await CliProcess.RunAsync(args);
         result.Code.Should().Be(7, result.Output);
         Directory.Exists(Target).Should().BeFalse();
         AssertNoStaging();
-    }
-
-    private static async Task<(int Code, string Output)> RunCliAsync(string[] args)
-    {
-        using var process = new Process
-        {
-            StartInfo = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
-            { UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true }
-        };
-        process.StartInfo.ArgumentList.Add(typeof(DawVcs.Cli.Program).Assembly.Location);
-        foreach (var arg in args) process.StartInfo.ArgumentList.Add(arg);
-        process.Start().Should().BeTrue();
-        var output = process.StandardOutput.ReadToEndAsync();
-        var error = process.StandardError.ReadToEndAsync();
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        try { await process.WaitForExitAsync(timeout.Token); }
-        finally { if (!process.HasExited) { process.Kill(true); process.WaitForExit(); } }
-        return (process.ExitCode, await output + await error);
     }
 
     [Fact]

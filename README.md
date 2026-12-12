@@ -182,6 +182,10 @@ Filesystem remotes also support `file://` URLs and mounted network shares. Actua
 
 ## Self-hosted synchronization over SSH
 
+The [self-hosting kit](packaging/self-host/README.md) runs on a compatible
+PC, NAS or server with the .NET 10 runtime and OpenSSH. It includes a read-only
+policy example. No web interface or DAWVC account is required.
+
 SSH remotes use this format:
 
 ```text
@@ -199,7 +203,12 @@ The default SSH port is 22.
 
 The repository alias is configured by the host operator. It is not a client-selected filesystem path.
 
-The host requires:
+Independent hosts can implement the [DAWVC SSH hosting protocol v2](Docs/Remote_Protocol_v2.md)
+in any language with their own storage and authorization. The CLI and engine
+use the same protocol for Clone, Fetch, Pull and Push. Web interfaces, accounts,
+project provisioning and collaboration services belong to separate hosting projects.
+
+The reference receiver requires:
 
 - A compatible DAWVC deployment.
 - An OpenSSH server.
@@ -263,7 +272,9 @@ dawvc pull --dry-run
 dawvc pull
 ```
 
-Fetch retrieves and verifies history and updates remote-tracking references. Pull fetches its selected source and integrates a fast-forward update into the active local branch.
+Fetch defaults to `origin` and all its branches, even with a different
+upstream configured for Push and Pull. Use `dawvc fetch studio` to select
+the remote named `studio`. Fetch retrieves and verifies history and updates remote-tracking references. Pull fetches its selected source and integrates a fast-forward update into the active local branch.
 
 Fresh Fetch/Pull previews read current remote advertisements and bounded commit/snapshot metadata. They work with missing or stale tracking references.
 
@@ -362,7 +373,19 @@ See [FL Studio Search Paths & Relinking](Docs/FLStudio_Search_Paths_Relinking.md
 
 ## CLI overview
 
-Use `dawvc <command> --help` for exact arguments and options.
+Start with `dawvc --help` or `dawvc -h`. Add `--help` after a command or
+subcommand for its arguments, options and examples. These help commands
+work outside a repository and do not contact a host.
+
+| Task | Local help |
+| --- | --- |
+| Connect to an existing host | `dawvc clone --help` or `dawvc remote add --help` |
+| Check protocol negotiation and set an upstream | `dawvc remote --help` and `dawvc remote track --help` |
+| Preview changes and check access requirements | `dawvc fetch --help`, `dawvc pull --help`, `dawvc push --help` |
+| Resolve divergent histories | `dawvc merge --help` |
+| Provision storage and configure the SSH receiver | `dawvc init --help` and `dawvc serve --help` |
+
+### Command reference
 
 | Command | Purpose |
 | --- | --- |
@@ -380,7 +403,7 @@ Use `dawvc <command> --help` for exact arguments and options.
 | `dawvc remote add <name> <url>` | Configure a remote. |
 | `dawvc remote remove <name>` | Remove a configured remote. |
 | `dawvc remote list` | List configured remotes. |
-| `dawvc remote track <name> <branch>` | Configure a local branch's upstream. |
+| `dawvc remote track <name> <branch> [--local-branch <local>]` | Configure a local branch's upstream. |
 | `dawvc fetch [remote] [branch]` | Retrieve remote history and update tracking refs. |
 | `dawvc pull [remote] [branch]` | Fetch and integrate into the active local branch. |
 | `dawvc push [remote] [branch]` | Publish committed history with fast-forward protection. |
@@ -389,7 +412,7 @@ Use `dawvc <command> --help` for exact arguments and options.
 | `dawvc doctor` | Report project dependency and environment health. |
 | `dawvc bind <dependency-id> <path>` | Bind a recorded dependency to a local resource. |
 | `dawvc fsck` | Verify repository objects and history integrity. |
-| `dawvc serve` | Serve configured repositories through an SSH stdio session. |
+| `dawvc serve [--config <path>]` | Serve configured aliases for one authenticated SSH session. |
 
 Complete reference: [CLI Command Reference](Docs/CLI_Reference.md).
 
@@ -437,6 +460,21 @@ pwsh -File ./scripts/package.ps1 -Version 0.3.0-preview.1
 
 This produces a self-contained Windows x64 ZIP and `SHA256SUMS.txt` under `artifacts`.
 
+### Package the SSH receiver
+
+With Python 3.11+ and the .NET 10 SDK, run the following from the repository root.
+When building both distributions, run the Windows packaging script first because
+it clears its output directory.
+
+```sh
+python scripts/package_host.py
+```
+
+This creates `artifacts/dawvc-host-v<version>-net10.zip` and its matching
+`.zip.sha256` file after verifying the extracted receiver against both protocol
+versions. Use `--output` for another directory or `--version` to override the
+version in Directory.Build.props.
+
 ### Solution structure
 
 ```text
@@ -473,7 +511,12 @@ Independent clients can reuse the engine through `DawVcs.Bootstrap`. See [Engine
 ### Architecture and development
 
 - [Engine Integration](Docs/Engine_Integration.md)
-- [Remote Protocol](Docs/Remote_Protocol.md)
+- [SSH host compatibility policy](Docs/Host_Compatibility.md)
+- [Independent host comparison](tests/independent-host/README.md)
+- [Host conformance suite and test vectors](tests/host-conformance/README.md)
+- [Embedding the receiver with custom storage and authorization](Docs/Hosting_Adapter.md)
+- [SSH protocol v2 and capability negotiation](Docs/Remote_Protocol_v2.md)
+- [SSH protocol v1 and shared transfer rules](Docs/Remote_Protocol.md)
 - [Technical Design](Docs/Technical%20Design.md)
 - [Requirements](Docs/MVP%20Requirements.md)
 - [Implementation Plan](Docs/Implementation%20plan.md)

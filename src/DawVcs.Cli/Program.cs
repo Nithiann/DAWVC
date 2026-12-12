@@ -1,5 +1,7 @@
 using System.CommandLine;
+using System.CommandLine.Builder;
 using System.CommandLine.Invocation;
+using System.CommandLine.Parsing;
 using System.Text.Json;
 
 using DawVcs.Adapters.Abstractions;
@@ -59,7 +61,7 @@ public static class Program
         var rootCommand = new RootCommand("DAWVC — Version control and dependency management for DAWs");
 
         // Protocol-only stdout: this command runs transiently under OpenSSH.
-        var serveCommand = new Command("serve", "Serve allowlisted repositories over an SSH stdio session");
+        var serveCommand = new Command("serve", "Serve configured repositories over SSH (one session per connection)");
         var serveConfig = new Option<string?>("--config", "Host-owned policy file (default: ~/.config/dawvc/serve.json)");
         serveCommand.AddOption(serveConfig);
         serveCommand.SetHandler(async (InvocationContext invocation) =>
@@ -78,7 +80,7 @@ public static class Program
         rootCommand.AddCommand(serveCommand);
 
         // --- dawvc init ---
-        var initCommand = new Command("init", "Initialize a new DAWVC repository");
+        var initCommand = new Command("init", "Initialize a working repository or an empty bare host repository");
         var initDirOption = new Option<string?>("--dir", "Target directory to initialize (default: current directory)");
         var initNameOption = new Option<string?>("--name", "Custom project name");
         var initPrimaryOption = new Option<string?>("--primary", "Explicit path to the primary DAW project file");
@@ -297,7 +299,7 @@ public static class Program
         }, logLimitOption, logDirOption);
 
         // --- dawvc checkout ---
-        var checkoutCommand = new Command("checkout", "Checkout a commit or branch into the workspace or an external directory (FR-CHK-001..015)");
+        var checkoutCommand = new Command("checkout", "Restore a commit or branch in the workspace or another directory");
         var checkoutRefArg = new Argument<string>("reference", "Commit hash or branch name to checkout");
         var checkoutRestoreToOption = new Option<string?>("--restore-to", "Target directory to restore project artifacts into without touching active workspace");
         var checkoutForceOption = new Option<bool>("--force", "Force checkout on a dirty workspace after creating a full recovery copy");
@@ -371,7 +373,7 @@ public static class Program
         }, checkoutRefArg, checkoutRestoreToOption, checkoutForceOption, checkoutDirOption);
 
         // --- dawvc bind ---
-        var bindCommand = new Command("bind", "Bind a dependency to a local file or directory (FR-BND-006)");
+        var bindCommand = new Command("bind", "Bind a dependency to a local file or directory");
         var bindDepIdArg = new Argument<string>("dependency-id", "The ID of the dependency to bind");
         var bindPathArg = new Argument<string>("path", "The local filesystem path to bind to");
         var bindDirOption = new Option<string?>("--dir", "Repository directory");
@@ -491,7 +493,7 @@ public static class Program
 
         // --- dawvc add ---
         var addCommand = new Command("add", "Add file contents to the staging area");
-        var addPathsArg = new Argument<string[]>("paths", () => Array.Empty<string>(), "Files to add content from");
+        var addPathsArg = new Argument<string[]>("paths", "Files to stage") { Arity = ArgumentArity.ZeroOrMore };
         var addAllOption = new Option<bool>(AllAliases, "Add all untracked and modified files to staging");
         var addDirOption = new Option<string?>("--dir", "Repository directory");
         addCommand.AddArgument(addPathsArg);
@@ -635,9 +637,9 @@ public static class Program
         }, scanDirOption, scanFileOption, scanTimeoutOption);
 
         // --- dawvc branch ---
-        var branchCommand = new Command("branch", "List, create, or delete branches (FR-BRA-001..003)");
-        var branchNameArg = new Argument<string?>("name", () => null, "Branch name to create");
-        var branchStartArg = new Argument<string?>("start-point", () => null, "Starting commit or reference");
+        var branchCommand = new Command("branch", "List, create, or delete branches");
+        var branchNameArg = new Argument<string?>("name", "Branch name to create") { Arity = ArgumentArity.ZeroOrOne };
+        var branchStartArg = new Argument<string?>("start-point", "Starting commit or reference") { Arity = ArgumentArity.ZeroOrOne };
         var branchDeleteOption = new Option<string?>(["-d", "--delete"], "Delete a branch");
         var branchForceDeleteOption = new Option<string?>(["-D", "--force-delete"], "Force delete a branch");
         var branchDirOption = new Option<string?>("--dir", "Repository directory");
@@ -694,7 +696,7 @@ public static class Program
         }, branchNameArg, branchStartArg, branchDeleteOption, branchForceDeleteOption, branchDirOption);
 
         // --- dawvc switch ---
-        var switchCommand = new Command("switch", "Switch branches or restore working tree files (FR-BRA-004..007)");
+        var switchCommand = new Command("switch", "Switch branches or restore working tree files");
         var switchBranchArg = new Argument<string>("branch", "Branch name to switch to");
         var switchCreateOption = new Option<bool>(["-c", "-b", "--create"], "Create and switch to a new branch");
         var switchStartPointOption = new Option<string?>("--start-point", "Starting commit when creating a new branch");
@@ -754,7 +756,7 @@ public static class Program
         }, switchBranchArg, switchCreateOption, switchStartPointOption, switchForceOption, switchDirOption);
 
         // --- dawvc doctor ---
-        var doctorCommand = new Command("doctor", "Evaluate repository health, dependency reproducibility, and DAW environment (FR-DOC-001..010)");
+        var doctorCommand = new Command("doctor", "Evaluate repository health, dependency reproducibility, and DAW environment");
         var doctorJsonOption = new Option<bool>("--json", "Output diagnostics report as JSON");
         var doctorDirOption = new Option<string?>("--dir", "Repository directory");
 
@@ -967,8 +969,8 @@ public static class Program
         }, doctorJsonOption, doctorDirOption);
 
         // --- dawvc fsck ---
-        var fsckCommand = new Command("fsck", "Verify repository object graph and integrity without auto-repair (FR-FSC-001..008, AC-012)");
-        var fsckArtifactsOption = new Option<bool>("--artifacts", "Perform deep native adapter validation on project artifacts (AC-012)");
+        var fsckCommand = new Command("fsck", "Verify repository object graph and integrity without auto-repair");
+        var fsckArtifactsOption = new Option<bool>("--artifacts", "Perform deep native adapter validation on project artifacts");
         var fsckJsonOption = new Option<bool>("--json", "Output integrity report as JSON");
         var fsckDirOption = new Option<string?>("--dir", "Repository directory");
 
@@ -1067,12 +1069,12 @@ public static class Program
         }, fsckArtifactsOption, fsckJsonOption, fsckDirOption);
 
         // --- dawvc remote ---
-        var remoteCommand = new Command("remote", "Manage configured remote repositories (FR-REM-001..004)");
+        var remoteCommand = new Command("remote", "Manage filesystem and dawvc:// SSH remotes and branch upstreams");
         var remoteDirOption = new Option<string?>("--dir", "Repository directory");
 
         var remoteAddCommand = new Command("add", "Add a remote repository");
         var remoteAddNameArg = new Argument<string>("name", "Name of the remote (e.g. origin)");
-        var remoteAddUrlArg = new Argument<string>("url", "URL or path of the remote repository");
+        var remoteAddUrlArg = new Argument<string>("url", "Repository path, network share or dawvc:// SSH URL");
         remoteAddCommand.AddArgument(remoteAddNameArg);
         remoteAddCommand.AddArgument(remoteAddUrlArg);
         remoteAddCommand.AddOption(remoteDirOption);
@@ -1201,9 +1203,9 @@ public static class Program
         }, remoteDirOption);
 
         // --- dawvc fetch ---
-        var fetchCommand = new Command("fetch", "Fetch remote commits, snapshots, and blobs into quarantine and update remote-tracking refs (FR-FET-001..008)");
-        var fetchRemoteArg = new Argument<string?>("remote", () => null, "Remote name to fetch from (default: origin)");
-        var fetchBranchArg = new Argument<string?>("branch", () => null, "Branch name to fetch (default: all branches)");
+        var fetchCommand = new Command("fetch", "Download verified history and update tracking refs without changing working files");
+        var fetchRemoteArg = new Argument<string?>("remote", "Remote name to fetch from (default: origin)") { Arity = ArgumentArity.ZeroOrOne };
+        var fetchBranchArg = new Argument<string?>("branch", "Branch name to fetch (default: all branches)") { Arity = ArgumentArity.ZeroOrOne };
         var fetchDryRunOption = new Option<bool>("--dry-run", "Simulate fetch and calculate missing objects without modifying store");
         var fetchDirOption = new Option<string?>("--dir", "Repository directory");
 
@@ -1269,9 +1271,9 @@ public static class Program
         });
 
         // --- dawvc pull ---
-        var pullCommand = new Command("pull", "Fetch and integrate remote changes into the current branch (FR-PUL-001..012, AC-030..AC-037)");
-        var pullRemoteArg = new Argument<string?>("remote", () => null, "Remote name to pull from (default: configured upstream or origin)");
-        var pullBranchArg = new Argument<string?>("branch", () => null, "Remote source branch to integrate into the active local branch (default: upstream)");
+        var pullCommand = new Command("pull", "Fetch and fast-forward the active branch and working files");
+        var pullRemoteArg = new Argument<string?>("remote", "Remote name to pull from (default: configured upstream or origin)") { Arity = ArgumentArity.ZeroOrOne };
+        var pullBranchArg = new Argument<string?>("branch", "Source branch (default: matching upstream or active branch name)") { Arity = ArgumentArity.ZeroOrOne };
         var pullForceOption = new Option<bool>("--force", "Force pull on a dirty workspace after creating a full recovery copy");
         var pullFfOnlyOption = new Option<bool>("--ff-only", () => true, "Refuse to merge and only allow fast-forward updates");
         var pullDryRunOption = new Option<bool>("--dry-run", "Simulate pull without modifying workspace or tracking branches");
@@ -1385,10 +1387,10 @@ public static class Program
         });
 
         // --- dawvc push ---
-        var pushCommand = new Command("push", "Push a local branch to a filesystem or dawvc:// SSH remote (fast-forward only)");
-        var pushRemoteArg = new Argument<string?>("remote", () => null, "Destination remote (default: upstream or origin)");
-        var pushBranchArg = new Argument<string?>("branch", () => null, "Local and destination branch (default: active branch/upstream)");
-        var pushDryRunOption = new Option<bool>("--dry-run", "Verify and preview without destination writes");
+        var pushCommand = new Command("push", "Publish committed history to a filesystem or dawvc:// SSH remote (fast-forward only)");
+        var pushRemoteArg = new Argument<string?>("remote", "Destination remote (default: upstream or origin)") { Arity = ArgumentArity.ZeroOrOne };
+        var pushBranchArg = new Argument<string?>("branch", "Branch to publish under the same name (default: active branch to its matching upstream or same name)") { Arity = ArgumentArity.ZeroOrOne };
+        var pushDryRunOption = new Option<bool>("--dry-run", "Check write access and preview the push without publishing");
         var pushDirOption = new Option<string?>("--dir", "Repository directory");
         pushCommand.AddArgument(pushRemoteArg);
         pushCommand.AddArgument(pushBranchArg);
@@ -1425,9 +1427,9 @@ public static class Program
         });
 
         // --- dawvc clone ---
-        var cloneCommand = new Command("clone", "Clone a remote DAWVC repository into a new directory (FR-REM-001..012, FR-PUL-001..012)");
-        var cloneUrlArg = new Argument<string>("url", "URL, filesystem path, or network share of the remote repository to clone");
-        var cloneDirArg = new Argument<string?>("directory", () => null, "Target directory (default: folder name derived from repository)");
+        var cloneCommand = new Command("clone", "Copy a repository locally as a working project or bare repository");
+        var cloneUrlArg = new Argument<string>("url", "Repository path, network share or dawvc:// SSH URL");
+        var cloneDirArg = new Argument<string?>("directory", "Target directory (default: folder name derived from repository)") { Arity = ArgumentArity.ZeroOrOne };
         var cloneForceOption = new Option<bool>("--force", "Force clone into an existing directory");
 
         cloneCommand.AddArgument(cloneUrlArg);
@@ -1518,7 +1520,11 @@ public static class Program
         rootCommand.AddCommand(recoverCommand);
 
         Environment.ExitCode = 0;
-        var exitCode = await rootCommand.InvokeAsync(args);
+        var parser = new CommandLineBuilder(rootCommand)
+            .UseDefaults()
+            .UseHelp(CliHelp.Configure)
+            .Build();
+        var exitCode = await parser.InvokeAsync(args);
         return exitCode != 0 ? exitCode : Environment.ExitCode;
     }
 

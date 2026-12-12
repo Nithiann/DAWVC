@@ -64,6 +64,19 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Package host and verify extracted receiver (read-only policy, v1 and v2 conformance)
+        run: python scripts/package_host.py
+
+      - name: Retain verified self-hosting kit
+        uses: actions/upload-artifact@v4
+        with:
+          name: dawvc-host-${{ runner.os }}
+          path: |
+            artifacts/dawvc-host-*.zip
+            artifacts/dawvc-host-*.zip.sha256
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Test acceptance harness guards
         run: python -m unittest discover -s scripts -p "test_preview_acceptance_guards.py"
 
@@ -120,8 +133,31 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Package host and verify extracted receiver (read-only policy, v1 and v2 conformance)
+        run: python scripts/package_host.py
+
+      - name: Retain verified self-hosting kit
+        uses: actions/upload-artifact@v4
+        with:
+          name: dawvc-host-${{ runner.os }}
+          path: |
+            artifacts/dawvc-host-*.zip
+            artifacts/dawvc-host-*.zip.sha256
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Test acceptance harness guards
         run: python -m unittest discover -s scripts -p "test_preview_acceptance_guards.py"
+
+      - name: Check independent Python host and compare CLI workflows
+        shell: bash
+        run: |
+          python -m pip install -r tests/independent-host/requirements.txt
+          for version in 1 2; do
+            python tests/host-conformance/run.py --version "$version" --command \
+              python tests/independent-host/receiver.py "$RUNNER_TEMP/host-$version.sqlite" tests/independent-host/dawvc.yaml
+          done
+          python scripts/test_ssh_loopback.py --compare-hosts --stdio
 
       - name: Verify sync SIGINT and SSH child cleanup
         run: python scripts/test_sync_cancellation.py
