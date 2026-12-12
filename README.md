@@ -199,7 +199,12 @@ The default SSH port is 22.
 
 The repository alias is configured by the host operator. It is not a client-selected filesystem path.
 
-The host requires:
+Independent hosts can implement the [DAWVC SSH hosting protocol v1](Docs/Remote_Protocol.md)
+in any language with their own storage and authorization. The CLI and engine
+use the same protocol for Clone, Fetch, Pull and Push. Web interfaces, accounts,
+project provisioning and collaboration services belong to separate hosting projects.
+
+The reference receiver requires:
 
 - A compatible DAWVC deployment.
 - An OpenSSH server.
