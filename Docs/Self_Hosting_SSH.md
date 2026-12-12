@@ -1,11 +1,16 @@
 # Self-hosting DAWVC over SSH
 
-PC, NAS and server hosting use the same protocol. The reference receiver needs a compatible .NET
-10 DAWVC deployment and an OpenSSH server. Clients need DAWVC and the OpenSSH
-client (`ssh`) in PATH. No permanent DAWVC daemon runs: SSH starts a temporary
-`dawvc serve` process for each connection, which stops after disconnect. The host
-must be online and reachable. Standard GitHub/GitLab Git endpoints do not speak
-this protocol; a future hosted UI can use the same DAWVC receiver.
+Start with the [receiver installation guide](../packaging/self-host/README.md)
+and [read-only policy template](../packaging/self-host/serve.example.json).
+The dedicated archive is `dawvc-host-v<version>-net10.zip`. Verify its matching
+`.zip.sha256` before extracting. The archive uses the .NET 10 runtime and
+an OpenSSH server. No web interface or DAWVC cloud account is required.
+
+The examples below use `dawvc` for the CLI. For the extracted host kit substitute
+`dotnet /absolute/path/to/dawvc.dll`. Use absolute executable paths in forced
+commands. The standalone Windows x64 CLI can also serve repositories.
+Clients need DAWVC and the OpenSSH client (`ssh`) in PATH. SSH starts a temporary
+`dawvc serve` process for each connection. The host must be online and reachable.
 
 For custom storage or identity services, see [Connecting a host](Hosting_Adapter.md).
 

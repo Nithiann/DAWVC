@@ -182,6 +182,10 @@ Filesystem remotes also support `file://` URLs and mounted network shares. Actua
 
 ## Self-hosted synchronization over SSH
 
+The [self-hosting kit](packaging/self-host/README.md) runs on a compatible
+PC, NAS or server with the .NET 10 runtime and OpenSSH. It includes a read-only
+policy example. No web interface or DAWVC account is required.
+
 SSH remotes use this format:
 
 ```text
@@ -441,6 +445,21 @@ pwsh -File ./scripts/package.ps1 -Version 0.3.0-preview.1
 ```
 
 This produces a self-contained Windows x64 ZIP and `SHA256SUMS.txt` under `artifacts`.
+
+### Package the SSH receiver
+
+With Python 3.11+ and the .NET 10 SDK, run the following from the repository root.
+When building both distributions, run the Windows packaging script first because
+it clears its output directory.
+
+```sh
+python scripts/package_host.py
+```
+
+This creates `artifacts/dawvc-host-v<version>-net10.zip` and its matching
+`.zip.sha256` file after verifying the extracted receiver against both protocol
+versions. Use `--output` for another directory or `--version` to override the
+version in Directory.Build.props.
 
 ### Solution structure
 

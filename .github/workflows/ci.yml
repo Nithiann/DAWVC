@@ -64,11 +64,18 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Check DAWVC v1 host conformance
-        run: python tests/host-conformance/run.py --version 1 --dll src/DawVcs.Cli/bin/Release/net10.0/dawvc.dll
+      - name: Package host and verify extracted receiver (read-only policy, v1 and v2 conformance)
+        run: python scripts/package_host.py
 
-      - name: Check DAWVC v2 host conformance
-        run: python tests/host-conformance/run.py --version 2 --dll src/DawVcs.Cli/bin/Release/net10.0/dawvc.dll
+      - name: Retain verified self-hosting kit
+        uses: actions/upload-artifact@v4
+        with:
+          name: dawvc-host-${{ runner.os }}
+          path: |
+            artifacts/dawvc-host-*.zip
+            artifacts/dawvc-host-*.zip.sha256
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Test acceptance harness guards
         run: python -m unittest discover -s scripts -p "test_preview_acceptance_guards.py"
@@ -126,11 +133,18 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Check DAWVC v1 host conformance
-        run: python tests/host-conformance/run.py --version 1 --dll src/DawVcs.Cli/bin/Release/net10.0/dawvc.dll
+      - name: Package host and verify extracted receiver (read-only policy, v1 and v2 conformance)
+        run: python scripts/package_host.py
 
-      - name: Check DAWVC v2 host conformance
-        run: python tests/host-conformance/run.py --version 2 --dll src/DawVcs.Cli/bin/Release/net10.0/dawvc.dll
+      - name: Retain verified self-hosting kit
+        uses: actions/upload-artifact@v4
+        with:
+          name: dawvc-host-${{ runner.os }}
+          path: |
+            artifacts/dawvc-host-*.zip
+            artifacts/dawvc-host-*.zip.sha256
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Test acceptance harness guards
         run: python -m unittest discover -s scripts -p "test_preview_acceptance_guards.py"
