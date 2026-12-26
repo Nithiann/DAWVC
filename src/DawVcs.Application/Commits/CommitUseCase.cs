@@ -377,7 +377,15 @@ public sealed class CommitUseCase : IUseCase<CommitRequest, CommitResult>
         await context.UpdateBranchCommitAsync(currentBranch, commit.Id, cancellationToken).ConfigureAwait(false);
 
         // 11. Clear staging index upon successful commit (FR-STG-001)
-        await context.StagingIndex.ClearStagedEntriesAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            progress?.Report(new OperationProgress(OperationStage.UpdatingReferences, 1, 1) { Published = PublishedChange.LocalBranch });
+        }
+        finally
+        {
+            // After publication neither cancellation nor a failed observer may skip index cleanup.
+            await context.StagingIndex.ClearStagedEntriesAsync(CancellationToken.None).ConfigureAwait(false);
+        }
 
         return new CommitResult(
             commit.Id,

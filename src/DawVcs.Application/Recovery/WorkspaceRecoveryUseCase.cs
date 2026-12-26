@@ -1,6 +1,7 @@
 using System.Text;
 
 using DawVcs.Application.Checkouts;
+using DawVcs.Application.Common;
 using DawVcs.Application.Operations;
 using DawVcs.Domain.Common;
 using DawVcs.Domain.Hashing;
@@ -33,7 +34,10 @@ public sealed class WorkspaceRecoveryUseCase
         return Task.FromResult(result);
     }
 
-    public async Task<WorkspaceRecoveryResult> RollbackAsync(string repositoryDirectory, CancellationToken cancellationToken = default)
+    public Task<WorkspaceRecoveryResult> RollbackAsync(string repositoryDirectory, CancellationToken cancellationToken = default)
+        => RollbackAsync(repositoryDirectory, cancellationToken, null);
+
+    public async Task<WorkspaceRecoveryResult> RollbackAsync(string repositoryDirectory, CancellationToken cancellationToken, IProgress<OperationProgress>? progress)
     {
         var root = Path.GetFullPath(repositoryDirectory);
         cancellationToken.ThrowIfCancellationRequested();
@@ -59,6 +63,7 @@ public sealed class WorkspaceRecoveryUseCase
         var committed = manifest.State == "Committed";
         ValidateReferences(context, manifest, committed);
         // Preflight ALL targets and backup identities before the first recovery mutation.
+        progress?.Report(new OperationProgress(OperationStage.VerifyingObjects, 0, manifest.Files.Length));
         for (var index = 0; index < manifest.Files.Length; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -74,6 +79,7 @@ public sealed class WorkspaceRecoveryUseCase
                 if (!File.Exists(backup) || (await Blake3ContentHasher.HashFileAsync(backup, cancellationToken).ConfigureAwait(false)).ToString() != file.Before)
                     throw new WorkspaceRecoveryRequiredException("Recovery backup is missing or corrupt. No recovery writes were started; retain all recovery data.");
             }
+            progress?.Report(new OperationProgress(OperationStage.VerifyingObjects, index + 1, manifest.Files.Length));
         }
         var current = (await context.StagingIndex.GetStagedEntriesAsync(cancellationToken).ConfigureAwait(false)).Select(SavedStage.From).ToArray();
         if (committed ? current.Length != 0 : current.Any(entry => !manifest.Staged.Contains(entry))) throw Conflict();
@@ -83,6 +89,7 @@ public sealed class WorkspaceRecoveryUseCase
             return new WorkspaceRecoveryResult(0, 1);
         }
         _checkpoint?.Invoke("recovery-preflighted");
+        progress?.Report(new OperationProgress(OperationStage.PublishingFiles, 0, manifest.Files.Length));
         for (var index = manifest.Files.Length - 1; index >= 0; index--)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -108,6 +115,7 @@ public sealed class WorkspaceRecoveryUseCase
                 finally { if (File.Exists(temporary)) File.Delete(temporary); }
             }
             _checkpoint?.Invoke("restored-file");
+            progress?.Report(new OperationProgress(OperationStage.PublishingFiles, manifest.Files.Length - index, manifest.Files.Length));
         }
         ValidateReferences(context, manifest, committed: false);
         if (manifest.UpdatedBranch is not null)

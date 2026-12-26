@@ -415,6 +415,9 @@ work outside a repository and do not contact a host.
 | `dawvc serve [--config <path>]` | Serve configured aliases for one authenticated SSH session. |
 
 See the [CLI reference](Docs/CLI_Reference.md). External clients can run `dawvc status --json` and consume the [versioned JSON contract](Docs/CLI_JSON.md).
+For long operations use `dawvc fetch --json --progress-json --cancel-stdin`
+with redirected pipes. See [progress and cancellation](Docs/CLI_Progress.md)
+and [errors and recovery](Docs/CLI_Error_Codes.md).
 
 ## Preview scope and validation
 
@@ -492,7 +495,7 @@ scripts/                        Packaging and acceptance tools
 Docs/                           Guides, requirements, design, and decisions
 ```
 
-Independent clients can reuse the engine through `DawVcs.Bootstrap`. See [Engine Integration](Docs/Engine_Integration.md) for ownership, progress, cancellation, and failure contracts.
+In-process .NET hosts can reuse the engine through `DawVcs.Bootstrap`. See [Engine Integration](Docs/Engine_Integration.md) for ownership, progress, cancellation, and failure contracts.
 
 ## Documentation
 

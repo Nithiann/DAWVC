@@ -146,7 +146,18 @@ public class FetchUseCase
         // 5. Stream and verify missing blobs into quarantine, promoting them immediately for resume capability
         var verifiedBlobs = new List<VerifiedIncomingObject>();
         var blobTotal = walkResult.MissingBlobs.Count;
-        progress?.Report(new OperationProgress(OperationStage.TransferringObjects, 0, blobTotal));
+        var totalBytes = walkResult.MissingBlobs.Sum(blob => blob.Size);
+        long received = 0;
+        void ReportTransfer(long partialBytes = 0)
+        {
+            progress?.Report(new OperationProgress(OperationStage.TransferringObjects, verifiedBlobs.Count, blobTotal)
+            {
+                BytesProcessed = received + partialBytes,
+                TotalBytes = totalBytes
+            });
+        }
+
+        ReportTransfer();
         foreach (var blob in walkResult.MissingBlobs)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -156,7 +167,7 @@ public class FetchUseCase
                 continue;
             }
 
-            progress?.Report(new OperationProgress(OperationStage.TransferringObjects, verifiedBlobs.Count, blobTotal));
+            ReportTransfer();
             var incomingPath = quarantineStore.GetIncomingPath(blob.Hash);
             VerifiedIncomingObject verifiedBlob;
             await using (var remoteStream = await transport.OpenObjectPayloadStreamAsync(blob.Hash, cancellationToken).ConfigureAwait(false)
@@ -170,12 +181,14 @@ public class FetchUseCase
                         blob.Hash,
                         incomingPath,
                         ObjectType.Blob,
+                        progress is null ? null : ReportTransfer,
                         cancellationToken).ConfigureAwait(false);
                 }
             }
 
+            received += verifiedBlob.PayloadLength;
             verifiedBlobs.Add(verifiedBlob);
-            progress?.Report(new OperationProgress(OperationStage.TransferringObjects, verifiedBlobs.Count, blobTotal));
+            ReportTransfer();
 
             // Promote verified blob immediately so interrupted fetches don't re-download it
             progress?.Report(new OperationProgress(OperationStage.PromotingObjects));
@@ -206,7 +219,10 @@ public class FetchUseCase
                     updatedRefs.Add(new UpdatedRemoteRef(branchName, oldCommit, rRef.HeadCommit));
                 }
             }
-            progress?.Report(new OperationProgress(OperationStage.UpdatingReferences, ++refsProcessed, targetRefs.Count));
+            progress?.Report(new OperationProgress(OperationStage.UpdatingReferences, ++refsProcessed, targetRefs.Count)
+            {
+                Published = updatedRefs.Count > 0 ? PublishedChange.TrackingReferences : null
+            });
         }
 
         return new FetchResult(

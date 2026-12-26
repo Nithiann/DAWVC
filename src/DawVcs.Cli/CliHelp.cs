@@ -28,6 +28,8 @@ internal static class CliHelp
             "root" => """
                 Machine output
                   dawvc status --json   Versioned JSON (see Docs/CLI_JSON.md)
+                  dawvc fetch --json --progress-json   NDJSON on stderr
+                  Use --cancel-stdin with --json to request cancellation over a pipe.
                   doctor and fsck retain their diagnostic reports.
 
                 Getting started

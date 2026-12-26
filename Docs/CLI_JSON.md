@@ -1,16 +1,20 @@
 # Public CLI JSON contract v1
 
+See [progress and cancellation](CLI_Progress.md) for optional stderr and
+stdin channels and [errors and recovery](CLI_Error_Codes.md) for recovery
+hints and publication semantics.
+
 Run one command per process. Pass arguments separately, set the working
 directory to the project and read stdout and stderr independently. Append the
 literal flag `--json` before any `--` separator. Use help separately. For example,
 `dawvc status --dir "My Song" --json` returns one UTF-8 JSON object and a newline.
 
 ```json
-{"schemaVersion":1,"command":"status","success":true,"exitCode":0,"data":{"currentBranch":"main","headCommit":null,"isClean":true,"staged":[],"modified":[],"missing":[],"renamed":[],"untracked":[]},"error":null}
+{"schemaVersion":1,"command":"status","success":true,"exitCode":0,"data":{"currentBranch":"main","headCommit":null,"isClean":true,"staged":[],"modified":[],"missing":[],"renamed":[],"untracked":[]},"error":null,"warnings":[],"publishedChanges":[],"publicationUncertain":false}
 ```
 
 ```json
-{"schemaVersion":1,"command":"pull","success":false,"exitCode":4,"data":null,"error":{"code":"DIRTY_WORKSPACE","message":"The working tree contains uncommitted changes."}}
+{"schemaVersion":1,"command":"pull","success":false,"exitCode":4,"data":null,"error":{"code":"DIRTY_WORKSPACE","message":"The working tree contains uncommitted changes.","recoveryAction":"reviewChanges"},"warnings":[],"publishedChanges":[],"publicationUncertain":false}
 ```
 
 * `schemaVersion` and `exitCode` are integers. The latter equals the process
@@ -19,6 +23,9 @@ literal flag `--json` before any `--` separator. Use help separately. For exampl
 * `success` is true exactly for exit 0. Only the matching object, `data` or
   `error`, is populated. Error codes are stable strings. Display messages
   may change. Treat missing output after process termination as indeterminate.
+* Additive schema 1 fields include `warnings` (array of code/message objects),
+  `publishedChanges` (array of strings), `publicationUncertain` (boolean)
+  and `error.recoveryAction` (string on failure). Older clients can ignore them.
 * Strings preserve Unicode. Names, file paths and commit text are user data.
   Never render them as markup. Remote URLs, local binding locations, raw
   exceptions and SSH diagnostics are excluded. Avoid logging project data.
@@ -105,12 +112,12 @@ encounter access, integrity, recovery, cancellation and lock errors.
 
 | Exit | Machine codes |
 |---|---|
-| 1 | `INVALID_ARGUMENT`, `COMMAND_FAILED`, `NOT_A_REPOSITORY`, `ACCESS_DENIED` |
+| 1 | `INVALID_ARGUMENT`, `COMMAND_FAILED`, `NOT_A_REPOSITORY`, `ACCESS_DENIED`, `TIMEOUT` |
 | 3 | `OBJECT_CORRUPT`, `UNSAFE_PATH`, `FILE_NOT_FOUND`, merge `STAGING_CONFLICT` |
 | 4 | `DIRTY_WORKSPACE` for pull or merge |
 | 5 | `MISSING_DEPENDENCY` |
 | 7 | `DIRTY_WORKSPACE` for switch or checkout, `STAGING_CONFLICT`, `STATE_CHANGED`, command validation `INVALID_ARGUMENT` |
-| 8 | `REMOTE_ERROR`, push `TRANSFER_FAILED` or `ACCESS_DENIED` |
+| 8 | `REMOTE_ERROR`, `REMOTE_UNAVAILABLE`, push `TRANSFER_FAILED` or `ACCESS_DENIED` |
 | 9 | `NON_FAST_FORWARD` |
 | 10 | `RECOVERY_REQUIRED`, `RECOVERY_FAILED` |
 | 11 | `REPOSITORY_BUSY` |
@@ -123,5 +130,6 @@ retain their indented, unwrapped diagnostic reports and legacy enum encodings.
 Doctor returns 6 for blocking artifact issues, 5 for blocking dependencies
 and 0 otherwise. Fsck returns 4 for repository corruption, 6 for artifact
 failure and 0 otherwise. Execution errors may produce human output (1, 10,
-11). Treat these reports as local diagnostics that may contain machine paths.
+11). With either new process-control option, errors before report creation
+use the JSON error envelope. Treat these reports as local diagnostics that may contain machine paths.
 See the [reference](CLI_Reference.md). Never pass this flag to `serve`.

@@ -113,9 +113,41 @@ public sealed class CommitProgressTests : IDisposable
         var assertion = await act.Should().ThrowAsync<InvalidOperationException>();
 
         assertion.Which.Should().BeSameAs(failure);
+        reports.Should().NotContain(value => value.Published == PublishedChange.LocalBranch);
         reports.Should().NotContain(value => value.Stage == OperationStage.Completed);
         await _context.DidNotReceiveWithAnyArgs().UpdateBranchCommitAsync(default, default, default);
         _context.Received(1).Dispose();
+    }
+
+    [Fact]
+    public async Task CancellationAfterPublicationFinishesIndexCleanup()
+    {
+        using var source = new CancellationTokenSource();
+        var progress = new CallbackProgress(value =>
+        {
+            if (value.Published == PublishedChange.LocalBranch) source.Cancel();
+        });
+
+        var result = await new CommitUseCase(_ => _context)
+            .ExecuteAsync(new CommitRequest(_root, "Initial"), source.Token, progress);
+
+        source.IsCancellationRequested.Should().BeTrue();
+        await _context.Received(1).UpdateBranchCommitAsync(BranchName.Main, result.CommitId, Arg.Any<CancellationToken>());
+        await _index.Received(1).ClearStagedEntriesAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task FailedPublicationObserverCannotSkipIndexCleanup()
+    {
+        var progress = new CallbackProgress(value =>
+        {
+            if (value.Published == PublishedChange.LocalBranch) throw new IOException("Observer disconnected");
+        });
+        var act = () => new CommitUseCase(_ => _context)
+            .ExecuteAsync(new CommitRequest(_root, "Initial"), default, progress);
+
+        await act.Should().ThrowAsync<IOException>().WithMessage("Observer disconnected");
+        await _index.Received(1).ClearStagedEntriesAsync(CancellationToken.None);
     }
 
     [Fact]
@@ -130,6 +162,7 @@ public sealed class CommitProgressTests : IDisposable
         var assertion = await act.Should().ThrowAsync<IOException>();
 
         assertion.Which.Should().BeSameAs(failure);
+        reports.Should().Contain(value => value.Published == PublishedChange.LocalBranch);
         await _context.Received(1).UpdateBranchCommitAsync(BranchName.Main, Arg.Any<CommitId>(), Arg.Any<CancellationToken>());
         reports.Should().NotContain(value => value.Stage == OperationStage.Completed);
     }

@@ -26,7 +26,12 @@ Existing request/result use-case entry points remain available to the CLI.
 Progress-aware overloads accept optional `IProgress<OperationProgress>` per call.
 Stages, completed/total counts and item/byte units are typed. Unknown total is
 null and differs from zero. Progress contains no raw paths or free-form messages.
-Clients own dispatching, throttling and presentation of callbacks.
+The optional byte and object counters describe the same phase. Published
+changes identify durable milestones even if a later step fails.
+In-process clients own dispatching and presentation. The CLI samples
+[progress events](CLI_Progress.md) synchronously and records publication
+before sampling so that an omitted event cannot hide a known durable change
+from the [final response](CLI_Error_Codes.md).
 
 Pass the call's cancellation token and await termination, including compensation.
 Cancellation is cooperative and does not guarantee rollback of every durable

@@ -13,3 +13,5 @@ public class RemoteException : Exception
     {
     }
 }
+
+public sealed class RemoteUnavailableException(string message) : RemoteException(message);

@@ -73,9 +73,9 @@ public sealed class SshRemoteTransport : IRemoteTransport, IRemotePushTransport
         _process = new Process { StartInfo = _startInfo() };
         try
         {
-            if (!_process.Start()) throw new RemoteException("Could not start OpenSSH.");
+            if (!_process.Start()) throw new RemoteUnavailableException("Could not start OpenSSH.");
         }
-        catch (Win32Exception) { throw new RemoteException("OpenSSH client could not be started. Install ssh and make it available in PATH."); }
+        catch (Win32Exception) { throw new RemoteUnavailableException("OpenSSH client could not be started. Install ssh and make it available in PATH."); }
         _input = _process.StandardInput.BaseStream;
         _output = _process.StandardOutput.BaseStream;
         _ = DrainErrorsAsync(_process.StandardError);

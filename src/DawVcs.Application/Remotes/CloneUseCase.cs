@@ -133,6 +133,7 @@ public sealed class CloneUseCase
         // 5. Configure 'origin' remote & upstream
         context.SaveRemote(new RemoteConfig(RemoteName.Origin, remoteUrl));
         context.SetUpstream(defaultBranch, "origin", defaultBranch);
+        progress?.Report(new OperationProgress(OperationStage.UpdatingReferences) { Published = PublishedChange.CloneConfiguration });
 
         // 6. Fetch all remote branches into quarantine & objects
         var fetchRequest = new FetchRequest(targetDir, "origin") { Operation = operation };

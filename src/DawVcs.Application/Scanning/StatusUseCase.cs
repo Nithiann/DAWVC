@@ -146,7 +146,9 @@ public sealed class StatusUseCase : IUseCase<StatusRequest, StatusResult>
         }
 
         // Bounded concurrency hashing for uncached files (NFR-PERF-006)
-        progress?.Report(new OperationProgress(OperationStage.HashingFiles, 0, uncachedList.Count));
+        long hashedBytes = 0;
+        var totalBytes = progress is null ? 0 : uncachedList.Sum(item => item.FileLength);
+        progress?.Report(new OperationProgress(OperationStage.HashingFiles, 0, uncachedList.Count) { BytesProcessed = 0, TotalBytes = totalBytes });
         if (uncachedList.Count > 0)
         {
             var concurrentResolved = new System.Collections.Concurrent.ConcurrentDictionary<string, ContentHash>(StringComparer.OrdinalIgnoreCase);
@@ -160,7 +162,12 @@ public sealed class StatusUseCase : IUseCase<StatusRequest, StatusResult>
                 lock (progressLock)
                 {
                     hashedCount++;
-                    progress?.Report(new OperationProgress(OperationStage.HashingFiles, hashedCount, uncachedList.Count));
+                    hashedBytes += candidate.FileLength;
+                    progress?.Report(new OperationProgress(OperationStage.HashingFiles, hashedCount, uncachedList.Count)
+                    {
+                        BytesProcessed = hashedBytes,
+                        TotalBytes = totalBytes
+                    });
                 }
             }, cancellationToken: cancellationToken).ConfigureAwait(false);
 

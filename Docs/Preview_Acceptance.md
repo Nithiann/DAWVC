@@ -9,7 +9,11 @@ workstations, Windows OpenSSH, or a particular NAS/SMB deployment.
 Run `dawvc status --json` from the extracted package against a test repository.
 Validate [schema 1](CLI_JSON.md), compare process and envelope exit codes,
 then repeat with an unknown option to exercise the error response.
-Run `dotnet test -c Release --filter FullyQualifiedName~JsonContractTests` for source builds.
+Repeat with `--json --progress-json` and check stderr independently for
+[NDJSON events](CLI_Progress.md). Run
+`dotnet test -c Release --filter "FullyQualifiedName~JsonContractTests|FullyQualifiedName~JsonProgressTests"`
+for source builds. Linux CI also exercises stdin, SIGINT and SIGTERM against
+a blocking SSH stand-in with `python scripts/test_sync_cancellation.py`.
 
 ## Automated packaged-product check
 

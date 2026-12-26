@@ -62,17 +62,21 @@ internal sealed partial class JsonResponse
 
     public void Set(AddResult r) => _data = new { stagedPaths = r.StagedPaths.Select(p => p.Value) };
 
-    public void Set(CommitResult r) => _data = new
+    public void Set(CommitResult r)
     {
-        created = true,
-        commitId = r.CommitId.ToString(),
-        snapshotId = r.SnapshotId.ToString(),
-        branch = r.Branch.Value,
-        r.Message,
-        r.Author,
-        r.Timestamp,
-        r.IsComplete
-    };
+        if (!r.IsComplete) Warn("INCOMPLETE_SNAPSHOT", "The snapshot has incomplete dependencies.");
+        _data = new
+        {
+            created = true,
+            commitId = r.CommitId.ToString(),
+            snapshotId = r.SnapshotId.ToString(),
+            branch = r.Branch.Value,
+            r.Message,
+            r.Author,
+            r.Timestamp,
+            r.IsComplete
+        };
+    }
 
     public void Set(LogResult r) => _data = new
     {
@@ -92,23 +96,36 @@ internal sealed partial class JsonResponse
     public void Set(BranchInfo branch) => _data = new { created = Branch(branch) };
     public void Deleted(string name, bool deleted) => _data = new { name, deleted };
 
-    public void Set(SwitchResult r) => _data = new
+    private void RecoveryWarning(string? directory)
     {
-        branch = r.Branch.Value,
-        commitId = r.CommitId?.ToString(),
-        r.AlreadyOnBranch,
-        r.CreatedNewBranch,
-        r.RestoredFilesCount,
-        recoveryCreated = r.RecoveryDirectory is not null
-    };
+        if (directory is not null) Warn("RECOVERY_COPY_CREATED", "A recovery copy was created.");
+    }
 
-    public void Set(CheckoutResult r) => _data = new
+    public void Set(SwitchResult r)
     {
-        commitId = r.CommitId.ToString(),
-        snapshotId = r.SnapshotId.ToString(),
-        r.RestoredFiles,
-        recoveryCreated = r.RecoveryDirectory is not null
-    };
+        RecoveryWarning(r.RecoveryDirectory);
+        _data = new
+        {
+            branch = r.Branch.Value,
+            commitId = r.CommitId?.ToString(),
+            r.AlreadyOnBranch,
+            r.CreatedNewBranch,
+            r.RestoredFilesCount,
+            recoveryCreated = r.RecoveryDirectory is not null
+        };
+    }
+
+    public void Set(CheckoutResult r)
+    {
+        RecoveryWarning(r.RecoveryDirectory);
+        _data = new
+        {
+            commitId = r.CommitId.ToString(),
+            snapshotId = r.SnapshotId.ToString(),
+            r.RestoredFiles,
+            recoveryCreated = r.RecoveryDirectory is not null
+        };
+    }
 
     public void Set(MergeResult r) => _data = new
     {
@@ -124,6 +141,7 @@ internal sealed partial class JsonResponse
     public void Set(ScanResult r)
     {
         var d = r.Detection;
+        if (d.Status != ProjectDetectionStatus.Valid) Warn("ARTIFACT_WARNING", "Review the artifact detection status.");
         string[] Values(string key) => d.Metadata.TryGetValue(key, out var value)
             ? value.Split(';', StringSplitOptions.RemoveEmptyEntries) : [];
         _data = new
@@ -148,18 +166,22 @@ internal sealed partial class JsonResponse
         };
     }
 
-    public void Set(BindDependencyResult r) => _data = new
+    public void Set(BindDependencyResult r)
     {
-        dependencyId = r.Binding.DependencyId.Value,
-        status = r.Binding.Status switch
+        if (r.Binding.Status != BindingStatus.Verified) Warn("BINDING_UNVERIFIED", "The binding could not be verified.");
+        _data = new
         {
-            BindingStatus.Verified => "Verified",
-            BindingStatus.Missing => "Missing",
-            BindingStatus.Mismatch => "Mismatch",
-            BindingStatus.Unresolved => "Unresolved",
-            _ => "Unknown"
-        }
-    };
+            dependencyId = r.Binding.DependencyId.Value,
+            status = r.Binding.Status switch
+            {
+                BindingStatus.Verified => "Verified",
+                BindingStatus.Missing => "Missing",
+                BindingStatus.Mismatch => "Mismatch",
+                BindingStatus.Unresolved => "Unresolved",
+                _ => "Unknown"
+            }
+        };
+    }
 
     public void Set(IReadOnlyList<WorkspaceRecoveryInfo> items) => _data = new
     {
@@ -210,52 +232,65 @@ internal sealed partial class JsonResponse
         doctorSummary = Summary(r.DoctorSummary)
     };
 
-    public void Set(FetchResult r) => _data = new
+    public void Set(FetchResult r)
     {
-        r.RemoteName,
-        r.IsDryRun,
-        r.ObjectsFetched,
-        r.BytesFetched,
-        updatedRefs = r.UpdatedRefs.Select(item => new
+        if (r.IsDryRun) Warn("ESTIMATE", "Transfer counts are estimates.");
+        _data = new
         {
-            branch = item.Branch.Value,
-            oldCommit = item.OldCommit?.ToString(),
-            newCommit = item.NewCommit.ToString()
-        })
-    };
+            r.RemoteName,
+            r.IsDryRun,
+            r.ObjectsFetched,
+            r.BytesFetched,
+            updatedRefs = r.UpdatedRefs.Select(item => new
+            {
+                branch = item.Branch.Value,
+                oldCommit = item.OldCommit?.ToString(),
+                newCommit = item.NewCommit.ToString()
+            })
+        };
+    }
 
-    public void Set(PullResult r) => _data = new
+    public void Set(PullResult r)
     {
-        r.RemoteName,
-        r.IsDryRun,
-        branch = r.Branch.Value,
-        state = r.State switch
+        RecoveryWarning(r.RecoveryDirectory);
+        if (r.IsDryRun) Warn("ESTIMATE", "Transfer counts are estimates.");
+        _data = new
         {
-            SyncAncestryState.FastForward => "FastForward",
-            SyncAncestryState.UpToDate => "UpToDate",
-            SyncAncestryState.LocalAhead => "LocalAhead",
-            SyncAncestryState.Diverged => "Diverged",
-            _ => "Unknown"
-        },
-        oldCommit = r.OldCommit?.ToString(),
-        newCommit = r.NewCommit?.ToString(),
-        r.ObjectsFetched,
-        r.BytesFetched,
-        r.MaterializedFiles,
-        recoveryCreated = r.RecoveryDirectory is not null,
-        doctorSummary = Summary(r.DoctorSummary)
-    };
+            r.RemoteName,
+            r.IsDryRun,
+            branch = r.Branch.Value,
+            state = r.State switch
+            {
+                SyncAncestryState.FastForward => "FastForward",
+                SyncAncestryState.UpToDate => "UpToDate",
+                SyncAncestryState.LocalAhead => "LocalAhead",
+                SyncAncestryState.Diverged => "Diverged",
+                _ => "Unknown"
+            },
+            oldCommit = r.OldCommit?.ToString(),
+            newCommit = r.NewCommit?.ToString(),
+            r.ObjectsFetched,
+            r.BytesFetched,
+            r.MaterializedFiles,
+            recoveryCreated = r.RecoveryDirectory is not null,
+            doctorSummary = Summary(r.DoctorSummary)
+        };
+    }
 
-    public void Set(PushResult r) => _data = new
+    public void Set(PushResult r)
     {
-        r.RemoteName,
-        r.IsDryRun,
-        localBranch = r.LocalBranch.Value,
-        remoteBranch = r.RemoteBranch.Value,
-        oldCommit = r.OldCommit?.ToString(),
-        newCommit = r.NewCommit.ToString(),
-        r.ObjectsTransferred,
-        r.BytesTransferred,
-        r.UpToDate
-    };
+        if (r.IsDryRun) Warn("ESTIMATE", "Transfer counts are estimates.");
+        _data = new
+        {
+            r.RemoteName,
+            r.IsDryRun,
+            localBranch = r.LocalBranch.Value,
+            remoteBranch = r.RemoteBranch.Value,
+            oldCommit = r.OldCommit?.ToString(),
+            newCommit = r.NewCommit.ToString(),
+            r.ObjectsTransferred,
+            r.BytesTransferred,
+            r.UpToDate
+        };
+    }
 }

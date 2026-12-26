@@ -4,6 +4,11 @@ Use `dawvc` (`dawvc.exe` on Windows). Append `--json` to any user command for
 [machine output](CLI_JSON.md). The contract lists the actual options and
 exit codes for this mode, including diagnostic exceptions. `serve` uses binary I/O.
 
+For desktop clients, `--json --progress-json` keeps the final response on
+stdout and streams NDJSON on stderr. Add `--cancel-stdin` with redirected
+input for cooperative cancellation. See [process control](CLI_Progress.md)
+and [recovery actions](CLI_Error_Codes.md).
+
 **Syntax:** `dawvc <command> [options] [arguments]`
 
 ---
@@ -25,7 +30,7 @@ Interpret exit codes in the context of the command. See the [JSON error table](C
 | `9` | `NonFastForward` | Push or pull rejected because the requested update is not a fast-forward (including a remote-ahead Push). |
 | `10` | `RecoveryRequired` | Active/unfinished workspace publication or conflicting recovery data; inspect `recover`. |
 | `11` | `RepositoryBusy` | Another cooperating local operation owns the working repository; await it and retry. |
-| `130` | `Cancelled` | Synchronization was cooperatively cancelled; inspect repository state before retrying. |
+| `130` | `Cancelled` | Cooperative cancellation. Inspect local and remote state before retrying. |
 
 ---
 

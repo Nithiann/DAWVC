@@ -109,7 +109,7 @@ public static class Program
                     if (string.IsNullOrWhiteSpace(from) || name is not null || primary is not null)
                         throw new ArgumentException("init --bare requires --from <source>; --name and --primary are inherited and cannot be overridden.");
                     var provisioned = await serviceProvider.GetRequiredService<BareRepositoryUseCase>()
-                        .ExecuteAsync(new BareRepositoryRequest(from, targetDir), invocation.GetCancellationToken());
+                        .ExecuteAsync(new BareRepositoryRequest(from, targetDir), response?.Token ?? invocation.GetCancellationToken(), response?.Progress);
                     if (response is not null) { response.Set(provisioned); return; }
                     AnsiConsole.MarkupLine($"[green]✓[/] Initialized empty bare repository in [bold]{Markup.Escape(PathRedactor.Redact(provisioned.TargetDirectory))}[/]");
                     AnsiConsole.MarkupLine($"  [dim]Repository ID:[/] {provisioned.Configuration.RepositoryId}");
@@ -117,7 +117,7 @@ public static class Program
                 }
                 if (from is not null) throw new ArgumentException("--from requires --bare.");
                 var useCase = serviceProvider.GetRequiredService<InitRepositoryUseCase>();
-                var result = await useCase.ExecuteAsync(new InitRequest(targetDir, name, primary), invocation.GetCancellationToken());
+                var result = await useCase.ExecuteAsync(new InitRequest(targetDir, name, primary), response?.Token ?? invocation.GetCancellationToken());
                 if (response is not null) { response.Set(result); return; }
 
                 if (result.WasAlreadyInitialized)
@@ -169,7 +169,7 @@ public static class Program
                 };
                 var result = await serviceProvider.GetRequiredService<MergeUseCase>().ExecuteAsync(new MergeRequest(
                     ResolveRepoDirectory(parsed.GetValueForOption(mergeDir)), parsed.GetValueForArgument(mergeReference),
-                    take, parsed.GetValueForOption(mergeMessage)!, parsed.GetValueForOption(mergeAuthor)), invocation.GetCancellationToken());
+                    take, parsed.GetValueForOption(mergeMessage)!, parsed.GetValueForOption(mergeAuthor)), response?.Token ?? invocation.GetCancellationToken(), response?.Progress);
                 if (response is not null) { response.Set(result); return; }
                 AnsiConsole.MarkupLine($"[green]✓[/] Created merge [bold]{result.CommitId.ToString()[..8]}[/] using the {take.ToString().ToLowerInvariant()} snapshot; both parent histories are preserved.");
             }
@@ -199,13 +199,13 @@ public static class Program
                 var root = ResolveRepoDirectory(invocation.ParseResult.GetValueForOption(recoverDir));
                 if (invocation.ParseResult.GetValueForOption(recoverRollback))
                 {
-                    var result = await serviceProvider.GetRequiredService<WorkspaceRecoveryUseCase>().RollbackAsync(root, invocation.GetCancellationToken());
+                    var result = await serviceProvider.GetRequiredService<WorkspaceRecoveryUseCase>().RollbackAsync(root, response?.Token ?? invocation.GetCancellationToken(), response?.Progress);
                     if (response is not null) { response.Set(result); return; }
                     AnsiConsole.MarkupLine($"[green]✓[/] Recovery finished: {result.RolledBack} rolled back, {result.CommittedCleaned} committed transaction(s) cleaned.");
                 }
                 else
                 {
-                    var pending = await WorkspaceRecoveryUseCase.InspectAsync(root, invocation.GetCancellationToken());
+                    var pending = await WorkspaceRecoveryUseCase.InspectAsync(root, response?.Token ?? invocation.GetCancellationToken());
                     if (response is not null) { response.Set(pending); return; }
                     foreach (var item in pending) AnsiConsole.MarkupLine($"[yellow]{item.Id}[/] {item.State}: {item.Files} file(s), {item.StagedEntries} saved staged entry/entries.");
                     if (pending.Count == 0) AnsiConsole.MarkupLine("No pending workspace transactions.");
@@ -237,7 +237,7 @@ public static class Program
             {
                 var repoDir = ResolveRepoDirectory(dir);
                 var useCase = serviceProvider.GetRequiredService<CommitUseCase>();
-                var result = await useCase.ExecuteAsync(new CommitRequest(repoDir, message, author, allowIncomplete, consolidate));
+                var result = await useCase.ExecuteAsync(new CommitRequest(repoDir, message, author, allowIncomplete, consolidate), response?.Token ?? default, response?.Progress);
                 if (response is not null) { response.Set(result); return; }
 
                 AnsiConsole.MarkupLine($"[green]✓[/] ([yellow]{result.Branch.Value}[/] [bold]{result.CommitId.ToString()[..8]}[/]) {Markup.Escape(result.Message)}");
@@ -280,7 +280,7 @@ public static class Program
             {
                 var repoDir = ResolveRepoDirectory(dir);
                 var useCase = serviceProvider.GetRequiredService<LogUseCase>();
-                var result = await useCase.ExecuteAsync(new LogRequest(repoDir, limit));
+                var result = await useCase.ExecuteAsync(new LogRequest(repoDir, limit), response?.Token ?? default, response?.Progress);
                 if (response is not null) { response.Set(result); return; }
 
                 if (result.Entries.Count == 0)
@@ -328,7 +328,7 @@ public static class Program
             {
                 var repoDir = ResolveRepoDirectory(dir);
                 var useCase = serviceProvider.GetRequiredService<CheckoutUseCase>();
-                var result = await useCase.ExecuteAsync(new CheckoutRequest(repoDir, reference, restoreTo, force));
+                var result = await useCase.ExecuteAsync(new CheckoutRequest(repoDir, reference, restoreTo, force), response?.Token ?? default, response?.Progress);
                 if (response is not null) { response.Set(result); return; }
 
                 if (!string.IsNullOrEmpty(result.RecoveryDirectory))
@@ -402,7 +402,7 @@ public static class Program
             {
                 var repoDir = ResolveRepoDirectory(dir);
                 var useCase = serviceProvider.GetRequiredService<BindDependencyUseCase>();
-                var result = await useCase.ExecuteAsync(new BindDependencyRequest(repoDir, depId, path));
+                var result = await useCase.ExecuteAsync(new BindDependencyRequest(repoDir, depId, path), response?.Token ?? default);
                 if (response is not null) { response.Set(result); return; }
                 var b = result.Binding;
                 var redactedLocator = PathRedactor.Redact(b.Locator);
@@ -443,7 +443,7 @@ public static class Program
             {
                 var repoDir = ResolveRepoDirectory(dir);
                 var useCase = serviceProvider.GetRequiredService<StatusUseCase>();
-                var result = await useCase.ExecuteAsync(new StatusRequest(repoDir));
+                var result = await useCase.ExecuteAsync(new StatusRequest(repoDir), response?.Token ?? default, response?.Progress);
                 if (response is not null) { response.Set(result); return; }
                 var s = result.Status;
 
@@ -525,7 +525,7 @@ public static class Program
             {
                 var repoDir = ResolveRepoDirectory(dir);
                 var useCase = serviceProvider.GetRequiredService<AddUseCase>();
-                var result = await useCase.ExecuteAsync(new AddRequest(repoDir, paths, all));
+                var result = await useCase.ExecuteAsync(new AddRequest(repoDir, paths, all), response?.Token ?? default, response?.Progress);
                 if (response is not null) { response.Set(result); return; }
 
                 AnsiConsole.MarkupLine($"[green]✓[/] Staged [bold]{result.StagedPaths.Count}[/] file(s)");
@@ -560,7 +560,7 @@ public static class Program
                 var useCase = serviceProvider.GetRequiredService<ScanUseCase>();
                 var timeout = timeoutSec.HasValue ? TimeSpan.FromSeconds(timeoutSec.Value) : ScanUseCase.DefaultTimeout;
 
-                var result = await useCase.ExecuteAsync(new ScanRequest(targetDir, file, timeout));
+                var result = await useCase.ExecuteAsync(new ScanRequest(targetDir, file, timeout), response?.Token ?? default, response?.Progress);
                 if (response is not null) { response.Set(result); return; }
                 var detection = result.Detection;
 
@@ -683,7 +683,7 @@ public static class Program
                 var branchToDelete = forceDeleteName ?? deleteName;
                 if (!string.IsNullOrWhiteSpace(branchToDelete))
                 {
-                    var deleted = await useCase.DeleteAsync(new BranchDeleteRequest(repoDir, branchToDelete, forceDeleteName != null));
+                    var deleted = await useCase.DeleteAsync(new BranchDeleteRequest(repoDir, branchToDelete, forceDeleteName != null), response?.Token ?? default);
                     if (response is not null) { response.Deleted(branchToDelete, deleted); return; }
                     AnsiConsole.MarkupLine($"[green]✓[/] Deleted branch [yellow]{Markup.Escape(branchToDelete)}[/]");
                     return;
@@ -691,14 +691,14 @@ public static class Program
 
                 if (!string.IsNullOrWhiteSpace(name))
                 {
-                    var created = await useCase.CreateAsync(new BranchCreateRequest(repoDir, name, startPoint));
+                    var created = await useCase.CreateAsync(new BranchCreateRequest(repoDir, name, startPoint), response?.Token ?? default);
                     if (response is not null) { response.Set(created); return; }
                     AnsiConsole.MarkupLine($"[green]✓[/] Created branch [yellow]{Markup.Escape(created.Name.Value)}[/] at [bold]{(created.CommitId?.ToString()[..8] ?? "HEAD")}[/]");
                     return;
                 }
 
                 // List branches
-                var branches = await useCase.ListAsync(repoDir);
+                var branches = await useCase.ListAsync(repoDir, response?.Token ?? default);
                 if (response is not null) { response.Set(branches); return; }
                 foreach (var b in branches)
                 {
@@ -742,7 +742,7 @@ public static class Program
             {
                 var repoDir = ResolveRepoDirectory(dir);
                 var useCase = serviceProvider.GetRequiredService<SwitchUseCase>();
-                var result = await useCase.ExecuteAsync(new SwitchRequest(repoDir, branch, create, startPoint, force));
+                var result = await useCase.ExecuteAsync(new SwitchRequest(repoDir, branch, create, startPoint, force), response?.Token ?? default, response?.Progress);
                 if (response is not null) { response.Set(result); return; }
 
                 if (result.AlreadyOnBranch)
@@ -798,7 +798,7 @@ public static class Program
             {
                 var repoDir = ResolveRepoDirectory(dir);
                 var useCase = serviceProvider.GetRequiredService<DoctorUseCase>();
-                var report = await useCase.ExecuteAsync(new DoctorRequest(repoDir));
+                var report = await useCase.ExecuteAsync(new DoctorRequest(repoDir), response?.Token ?? default, response?.Progress);
 
                 if (json)
                 {
@@ -989,6 +989,7 @@ public static class Program
                     Environment.ExitCode = 0;
                 }
             }
+            catch (Exception) when (response is not null) { throw; }
             catch (RepositoryBusyException ex) { WriteError(ex.Message, 11); }
             catch (WorkspaceRecoveryRequiredException ex) { WriteError(ex.Message, 10); }
             catch (Exception ex)
@@ -1013,7 +1014,7 @@ public static class Program
             {
                 var repoDir = ResolveRepoDirectory(dir);
                 var useCase = serviceProvider.GetRequiredService<FsckUseCase>();
-                var report = await useCase.ExecuteAsync(new FsckRequest(repoDir, artifacts));
+                var report = await useCase.ExecuteAsync(new FsckRequest(repoDir, artifacts), response?.Token ?? default, response?.Progress);
 
                 if (json)
                 {
@@ -1089,6 +1090,7 @@ public static class Program
                     Environment.ExitCode = 0;
                 }
             }
+            catch (Exception) when (response is not null) { throw; }
             catch (RepositoryBusyException ex) { WriteError(ex.Message, 11); }
             catch (WorkspaceRecoveryRequiredException ex) { WriteError(ex.Message, 10); }
             catch (Exception ex)
@@ -1109,13 +1111,13 @@ public static class Program
         remoteAddCommand.AddArgument(remoteAddUrlArg);
         remoteAddCommand.AddOption(remoteDirOption);
 
-        remoteAddCommand.SetHandler((name, url, dir) =>
+        remoteAddCommand.SetHandler(async (name, url, dir) =>
         {
             try
             {
                 var repoDir = ResolveRepoDirectory(dir);
                 var useCase = serviceProvider.GetRequiredService<RemoteUseCase>();
-                var remote = useCase.AddRemote(new RemoteAddRequest(repoDir, name, url));
+                var remote = await useCase.AddRemoteAsync(new RemoteAddRequest(repoDir, name, url), response?.Token ?? default);
                 if (response is not null) { response.Set(remote); return; }
                 AnsiConsole.MarkupLine($"[green]✓[/] Added remote '[yellow]{Markup.Escape(remote.Name.Value)}[/]' -> [cyan]{Markup.Escape(PathRedactor.Redact(remote.Url))}[/]");
             }
@@ -1134,13 +1136,13 @@ public static class Program
         remoteRemoveCommand.AddArgument(remoteRemoveNameArg);
         remoteRemoveCommand.AddOption(remoteDirOption);
 
-        remoteRemoveCommand.SetHandler((name, dir) =>
+        remoteRemoveCommand.SetHandler(async (name, dir) =>
         {
             try
             {
                 var repoDir = ResolveRepoDirectory(dir);
                 var useCase = serviceProvider.GetRequiredService<RemoteUseCase>();
-                var removed = useCase.RemoveRemote(new RemoteRemoveRequest(repoDir, name));
+                var removed = await useCase.RemoveRemoteAsync(new RemoteRemoveRequest(repoDir, name), response?.Token ?? default);
                 if (response is not null) { response.Removed(name, removed); return; }
                 if (removed)
                 {
@@ -1163,13 +1165,13 @@ public static class Program
         var remoteListCommand = new Command("list", "List configured remote repositories");
         remoteListCommand.AddOption(remoteDirOption);
 
-        remoteListCommand.SetHandler((dir) =>
+        remoteListCommand.SetHandler(async (dir) =>
         {
             try
             {
                 var repoDir = ResolveRepoDirectory(dir);
                 var useCase = serviceProvider.GetRequiredService<RemoteUseCase>();
-                var result = useCase.ListRemotes(new RemoteListRequest(repoDir));
+                var result = await useCase.ListRemotesAsync(new RemoteListRequest(repoDir), response?.Token ?? default);
                 if (response is not null) { response.Set(result); return; }
                 if (result.Remotes.Count == 0)
                 {
@@ -1207,7 +1209,7 @@ public static class Program
                 var result = serviceProvider.GetRequiredService<RemoteUseCase>().TrackRemote(new TrackRemoteRequest(
                     ResolveRepoDirectory(parsed.GetValueForOption(remoteDirOption)),
                     parsed.GetValueForArgument(trackRemoteArg), parsed.GetValueForArgument(trackBranchArg),
-                    parsed.GetValueForOption(trackLocalOption)), invocation.GetCancellationToken());
+                    parsed.GetValueForOption(trackLocalOption)), response?.Token ?? invocation.GetCancellationToken());
                 if (response is not null) { response.Set(result); return; }
                 AnsiConsole.MarkupLine($"[green]✓[/] {Markup.Escape(result.LocalBranch.Value)} tracks {Markup.Escape(result.RemoteName)}/{Markup.Escape(result.RemoteBranch.Value)}.");
             }
@@ -1223,11 +1225,11 @@ public static class Program
         remoteCommand.AddCommand(remoteAddCommand);
         remoteCommand.AddCommand(remoteRemoveCommand);
         remoteCommand.AddCommand(remoteListCommand);
-        remoteCommand.SetHandler((dir) =>
+        remoteCommand.SetHandler(async (dir) =>
         {
             var repoDir = ResolveRepoDirectory(dir);
             var useCase = serviceProvider.GetRequiredService<RemoteUseCase>();
-            var result = useCase.ListRemotes(new RemoteListRequest(repoDir));
+            var result = await useCase.ListRemotesAsync(new RemoteListRequest(repoDir), response?.Token ?? default);
             if (response is not null) { response.Set(result); return; }
             if (result.Remotes.Count == 0)
             {
@@ -1264,7 +1266,7 @@ public static class Program
             {
                 var repoDir = ResolveRepoDirectory(dir);
                 var useCase = serviceProvider.GetRequiredService<FetchUseCase>();
-                var result = await useCase.ExecuteAsync(new FetchRequest(repoDir, remote, branch, dryRun), invocation.GetCancellationToken());
+                var result = await useCase.ExecuteAsync(new FetchRequest(repoDir, remote, branch, dryRun), response?.Token ?? invocation.GetCancellationToken(), response?.Progress);
                 if (response is not null) { response.Set(result); return; }
 
                 if (result.IsDryRun)
@@ -1340,7 +1342,7 @@ public static class Program
             {
                 var repoDir = ResolveRepoDirectory(dir);
                 var useCase = serviceProvider.GetRequiredService<PullUseCase>();
-                var result = await useCase.ExecuteAsync(new PullRequest(repoDir, remote, branch, force, ffOnly, dryRun), invocation.GetCancellationToken());
+                var result = await useCase.ExecuteAsync(new PullRequest(repoDir, remote, branch, force, ffOnly, dryRun), response?.Token ?? invocation.GetCancellationToken(), response?.Progress);
                 if (response is not null) { response.Set(result); return; }
 
                 if (result.IsDryRun)
@@ -1448,7 +1450,7 @@ public static class Program
                 var result = await useCase.ExecuteAsync(new PushRequest(
                     ResolveRepoDirectory(parsed.GetValueForOption(pushDirOption)),
                     parsed.GetValueForArgument(pushRemoteArg), parsed.GetValueForArgument(pushBranchArg),
-                    parsed.GetValueForOption(pushDryRunOption)), invocation.GetCancellationToken());
+                    parsed.GetValueForOption(pushDryRunOption)), response?.Token ?? invocation.GetCancellationToken(), response?.Progress);
                 if (response is not null) { response.Set(result); return; }
                 var action = result.IsDryRun ? "Would push" : "Pushed";
                 var message = result.UpToDate ? $"Already up to date: {result.RemoteName}/{result.RemoteBranch.Value}."
@@ -1491,7 +1493,7 @@ public static class Program
                 var useCase = serviceProvider.GetRequiredService<CloneUseCase>();
                 var result = await useCase.ExecuteAsync(new CloneRequest(parsed.GetValueForArgument(cloneUrlArg),
                     parsed.GetValueForArgument(cloneDirArg), parsed.GetValueForOption(cloneForceOption),
-                    parsed.GetValueForOption(cloneBareOption)), invocation.GetCancellationToken());
+                    parsed.GetValueForOption(cloneBareOption)), response?.Token ?? invocation.GetCancellationToken(), response?.Progress);
                 if (response is not null) { response.Set(result); return; }
 
                 AnsiConsole.MarkupLine($"[green]✓[/] Cloned project [bold]{Markup.Escape(result.ProjectName)}[/] into [cyan]{Markup.Escape(PathRedactor.Redact(result.TargetDirectory))}[/]");
@@ -1566,11 +1568,12 @@ public static class Program
         rootCommand.AddCommand(fsckCommand);
         rootCommand.AddCommand(recoverCommand);
 
-        var jsonOption = JsonResponse.Register(rootCommand);
+        var machine = new JsonResponse();
+        machine.Register(rootCommand);
         if (JsonResponse.Requested(args))
         {
-            response = new JsonResponse();
-            return await response.RunAsync(rootCommand, jsonOption, args);
+            response = machine;
+            return await response.RunAsync(rootCommand, args);
         }
 
         Environment.ExitCode = 0;
