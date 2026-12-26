@@ -1,9 +1,9 @@
 # Engine integration for independent clients
 
-The CLI and separately maintained clients share `DawVcs.Application` through
-`DawVcs.Bootstrap`. No desktop framework, UI thread or GUI package is required.
-The repository remains MIT licensed; using the engine does not change its license.
-This change does not publish a supported NuGet distribution or an IPC protocol.
+Desktop applications such as DAWVC-UI launch the executable and use the
+[public JSON contract](CLI_JSON.md). They need no DAWVC assembly references.
+The rest of this page describes in-process embedding for maintainers and
+other .NET hosts that build from source. No NuGet package is published.
 
 ## Composition and lifetime
 

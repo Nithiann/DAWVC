@@ -414,7 +414,7 @@ work outside a repository and do not contact a host.
 | `dawvc fsck` | Verify repository objects and history integrity. |
 | `dawvc serve [--config <path>]` | Serve configured aliases for one authenticated SSH session. |
 
-Complete reference: [CLI Command Reference](Docs/CLI_Reference.md).
+See the [CLI reference](Docs/CLI_Reference.md). External clients can run `dawvc status --json` and consume the [versioned JSON contract](Docs/CLI_JSON.md).
 
 ## Preview scope and validation
 

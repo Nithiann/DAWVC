@@ -26,6 +26,10 @@ internal static class CliHelp
         var guide = topic switch
         {
             "root" => """
+                Machine output
+                  dawvc status --json   Versioned JSON (see Docs/CLI_JSON.md)
+                  doctor and fsck retain their diagnostic reports.
+
                 Getting started
                   dawvc init --primary Song.flp
                   dawvc clone dawvc://alice@studio/projects/song Song

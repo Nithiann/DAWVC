@@ -26,6 +26,8 @@ public sealed record CommitRequest(
     internal RepositoryOperation? Operation { get; init; }
 }
 
+public sealed class NothingToCommitException() : InvalidOperationException("Nothing to commit, working tree clean.");
+
 public sealed record CommitResult(
     CommitId CommitId,
     SnapshotId SnapshotId,
@@ -344,7 +346,7 @@ public sealed class CommitUseCase : IUseCase<CommitRequest, CommitResult>
         // 7. Rejection of no-op commits (FR-COM-003)
         if (parentSnapshot is not null && parentSnapshot.Project.AggregateHash == projectArtifact.AggregateHash)
         {
-            throw new InvalidOperationException("Nothing to commit, working tree clean.");
+            throw new NothingToCommitException();
         }
 
         // 8. Store snapshot object in object store

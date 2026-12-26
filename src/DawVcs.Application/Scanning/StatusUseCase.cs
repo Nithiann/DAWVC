@@ -104,7 +104,10 @@ public sealed class StatusUseCase : IUseCase<StatusRequest, StatusResult>
                 cancellationToken.ThrowIfCancellationRequested();
                 var relPath = Path.GetRelativePath(repoRoot, file);
                 var segments = relPath.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-                if (segments.Any(s => IgnoredDirectoryNames.Contains(s) || s.StartsWith('.')))
+                // Older snapshots can already contain the configuration. Keep reporting it there.
+                if ((relPath.Equals("dawvc.yaml", StringComparison.OrdinalIgnoreCase)
+                     && !headEntries.ContainsKey(relPath) && !stagedDict.ContainsKey(relPath)) ||
+                    segments.Any(s => IgnoredDirectoryNames.Contains(s) || s.StartsWith('.')))
                 {
                     continue;
                 }

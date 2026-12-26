@@ -122,7 +122,8 @@ public sealed class AddUseCase : IUseCase<AddRequest, AddResult>
                 throw new InvalidOperationException($"Cannot stage invalid path '{relPath}': {error}");
             }
 
-            if (relPath.StartsWith(".dawvc", StringComparison.OrdinalIgnoreCase))
+            if (relPath.StartsWith(".dawvc", StringComparison.OrdinalIgnoreCase) ||
+                relPath.Equals("dawvc.yaml", StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }

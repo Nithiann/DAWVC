@@ -8,6 +8,12 @@ internal static class CliProcess
 {
     internal static async Task<(int Code, string Output)> RunAsync(params string[] args)
     {
+        var (code, output, error) = await CaptureAsync(args);
+        return (code, output + error);
+    }
+
+    internal static async Task<(int Code, string Output, string Error)> CaptureAsync(params string[] args)
+    {
         using var process = new Process
         {
             StartInfo = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
@@ -21,6 +27,6 @@ internal static class CliProcess
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         try { await process.WaitForExitAsync(timeout.Token); }
         finally { if (!process.HasExited) { process.Kill(true); process.WaitForExit(); } }
-        return (process.ExitCode, await output + await error);
+        return (process.ExitCode, await output, await error);
     }
 }
