@@ -56,7 +56,7 @@ public sealed partial class FileSystemRemoteTransport : IRemoteTransport, IRemot
 
         if (!Directory.Exists(_configDir))
         {
-            throw new RemoteException($"Remote path '{_remoteUrl}' does not exist or is inaccessible.");
+            throw new RemoteUnavailableException($"Remote path '{_remoteUrl}' does not exist or is inaccessible.");
         }
 
         try

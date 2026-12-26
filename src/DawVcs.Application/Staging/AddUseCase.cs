@@ -40,7 +40,10 @@ public sealed class AddUseCase : IUseCase<AddRequest, AddResult>
         _contextFactory = contextFactory ?? throw new ArgumentNullException(nameof(contextFactory));
     }
 
-    public async Task<AddResult> ExecuteAsync(AddRequest request, CancellationToken cancellationToken = default)
+    public Task<AddResult> ExecuteAsync(AddRequest request, CancellationToken cancellationToken = default)
+        => ExecuteAsync(request, cancellationToken, null);
+
+    public async Task<AddResult> ExecuteAsync(AddRequest request, CancellationToken cancellationToken, IProgress<OperationProgress>? progress)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.RepositoryDirectory);
@@ -52,11 +55,12 @@ public sealed class AddUseCase : IUseCase<AddRequest, AddResult>
         var repoRoot = Path.GetFullPath(context.RootPath);
         var config = context.LoadConfig();
 
+        progress?.Report(new OperationProgress(OperationStage.DiscoveringFiles));
         var candidateFiles = new List<string>();
 
         if (request.All)
         {
-            var files = Directory.GetFiles(repoRoot, "*", SearchOption.AllDirectories);
+            var files = Directory.EnumerateFiles(repoRoot, "*", SearchOption.AllDirectories);
             foreach (var file in files)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -84,7 +88,7 @@ public sealed class AddUseCase : IUseCase<AddRequest, AddResult>
 
                 if (Directory.Exists(fullPath))
                 {
-                    var files = Directory.GetFiles(fullPath, "*", SearchOption.AllDirectories);
+                    var files = Directory.EnumerateFiles(fullPath, "*", SearchOption.AllDirectories);
                     foreach (var f in files)
                     {
                         cancellationToken.ThrowIfCancellationRequested();
@@ -113,9 +117,16 @@ public sealed class AddUseCase : IUseCase<AddRequest, AddResult>
 
         var stagedPaths = new List<ArtifactPath>();
 
-        foreach (var filePath in candidateFiles.Distinct(StringComparer.OrdinalIgnoreCase))
+        var filesToCheck = candidateFiles.Distinct(StringComparer.OrdinalIgnoreCase)
+            .Where(file => !Path.GetRelativePath(repoRoot, file).Equals("dawvc.yaml", StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        var checkedFiles = 0;
+        long bytes = 0;
+        progress?.Report(new OperationProgress(OperationStage.StagingFiles, 0, filesToCheck.Length));
+        foreach (var filePath in filesToCheck)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            checkedFiles++;
             var relPath = Path.GetRelativePath(repoRoot, filePath);
             if (!ArtifactPath.TryCreate(relPath, out var artifactPath, out var error))
             {
@@ -144,7 +155,12 @@ public sealed class AddUseCase : IUseCase<AddRequest, AddResult>
                 // Stream into object store
                 await using (var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read, 64 * 1024, FileOptions.Asynchronous))
                 {
-                    blobHash = await context.ObjectStore.WriteBlobAsync(stream, cancellationToken).ConfigureAwait(false);
+                    using var observed = progress is null ? null : new ProgressReadStream(stream, read =>
+                        progress.Report(new OperationProgress(OperationStage.StagingFiles, stagedPaths.Count, filesToCheck.Length)
+                        {
+                            BytesProcessed = bytes + read
+                        }));
+                    blobHash = await context.ObjectStore.WriteBlobAsync((Stream?)observed ?? stream, cancellationToken).ConfigureAwait(false);
                 }
 
                 await context.StagingIndex.SetCachedHashAsync(artifactPath, fileLength, lastModifiedUtc, blobHash, cancellationToken).ConfigureAwait(false);
@@ -160,6 +176,12 @@ public sealed class AddUseCase : IUseCase<AddRequest, AddResult>
             // 3. Stage entry
             await context.StagingIndex.StageEntryAsync(entry, cancellationToken).ConfigureAwait(false);
             stagedPaths.Add(artifactPath);
+            bytes += fileLength;
+            progress?.Report(new OperationProgress(OperationStage.StagingFiles, checkedFiles, filesToCheck.Length)
+            {
+                BytesProcessed = bytes,
+                Published = PublishedChange.StagingIndex
+            });
         }
 
         return new AddResult(stagedPaths);

@@ -20,13 +20,18 @@ public static class IncomingObjectVerifier
     /// Reads and verifies an incoming enveloped object stream from a remote, writing it simultaneously
     /// into the quarantine destination stream, and performing all integrity and security checks.
     /// </summary>
-    public static async Task<VerifiedIncomingObject> VerifyAndWriteAsync(
+    public static Task<VerifiedIncomingObject> VerifyAndWriteAsync(
         Stream remoteSourceStream,
         Stream quarantineDestinationStream,
         ContentHash expectedHash,
         string quarantineFilePath,
         ObjectType? expectedType = null,
         CancellationToken cancellationToken = default)
+        => VerifyAndWriteAsync(remoteSourceStream, quarantineDestinationStream, expectedHash, quarantineFilePath, expectedType, null, cancellationToken);
+
+    internal static async Task<VerifiedIncomingObject> VerifyAndWriteAsync(
+        Stream remoteSourceStream, Stream quarantineDestinationStream, ContentHash expectedHash,
+        string quarantineFilePath, ObjectType? expectedType, Action<long>? reportBytes, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(remoteSourceStream);
         ArgumentNullException.ThrowIfNull(quarantineDestinationStream);
@@ -102,6 +107,7 @@ public static class IncomingObjectVerifier
 
                 metadataPayloadBuffer?.Write(buffer, 0, bytesRead);
                 totalPayloadRead += (ulong)bytesRead;
+                reportBytes?.Invoke((long)totalPayloadRead);
             }
 
             // Every source stream represents exactly one envelope, including bounded SSH bodies.

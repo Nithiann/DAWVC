@@ -49,6 +49,8 @@ def exercise(backend, stdio):
                 args, result.returncode, result.stdout, result.stderr
             )
 
+            return result
+
         cli("init", "--dir", local, "--primary", "Song.flp")
         cli("commit", "-m", "SSH smoke", "--dir", local)
         if backend == "reference":
@@ -130,7 +132,22 @@ def exercise(backend, stdio):
             executable.chmod(0o700)
             url = "dawvc://fixture.invalid/projects/song"
             cli("remote", "add", "origin", url, "--dir", local)
-            sync(url, env)
+            clone = sync(url, env)
+            if backend == "independent":
+                song = local / "Song.flp"
+                song.write_bytes(song.read_bytes().replace(b"25.2.5.5321", b"25.2.5.5323"))
+                cli("commit", "-m", "Lost acknowledgement", "--dir", local)
+                executable.write_text("#!/bin/sh\nexec " + shlex.join(command + ["--drop-publish-ack"]) + "\n")
+                failed = cli("push", "--dir", local, "--json", "--progress-json", env=env, expected=8)
+                result = json.loads(failed.stdout)
+                assert result["publicationUncertain"] and result["exitCode"] == 8
+                assert result["warnings"][0]["code"] == "PUBLICATION_UNCERTAIN"
+                assert json.loads(failed.stderr.splitlines()[-1])["phase"] == "failed"
+                executable.write_text("#!/bin/sh\nexec " + shlex.join(command) + "\n")
+                assert (clone / "Song.flp").read_bytes() != song.read_bytes()
+                cli("pull", "--dir", clone, env=env)
+                assert (clone / "Song.flp").read_bytes() == song.read_bytes()
+                print("Unacknowledged push reported uncertainty and remote publication verified.", flush=True)
             return
 
         for name in ("hostkey", "identity"):

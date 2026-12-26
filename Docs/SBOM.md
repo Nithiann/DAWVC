@@ -8,6 +8,13 @@
 
 ---
 
+## Source updates since this audit
+
+GUI-COMPAT-01 updates YamlDotNet from 18.1.0 to 18.1.2 for
+[GHSA-r5w3-c3gf-w53h](https://github.com/advisories/GHSA-r5w3-c3gf-w53h).
+See [central package versions](../Directory.Packages.props) for current pins.
+The tables below describe the historical audit.
+
 ## 1. Direct NuGet Dependencies
 
 | Package | Version | Purpose | License | Copyleft? |

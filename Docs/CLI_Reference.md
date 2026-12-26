@@ -1,30 +1,36 @@
 # DAWVC CLI Command Reference
 
-**Executable:** `dawvc.exe`  
-**Version:** `0.1.0-preview.3`  
+Use `dawvc` (`dawvc.exe` on Windows). Append `--json` to any user command for
+[machine output](CLI_JSON.md). The contract lists the actual options and
+exit codes for this mode, including diagnostic exceptions. `serve` uses binary I/O.
+
+For desktop clients, `--json --progress-json` keeps the final response on
+stdout and streams NDJSON on stderr. Add `--cancel-stdin` with redirected
+input for cooperative cancellation. See [process control](CLI_Progress.md)
+and [recovery actions](CLI_Error_Codes.md).
+
 **Syntax:** `dawvc <command> [options] [arguments]`
 
 ---
 
 ## Standard Exit Codes
 
-DAWVC uses deterministic process exit codes across all commands:
+Interpret exit codes in the context of the command. See the [JSON error table](CLI_JSON.md#error-codes) for machine clients.
 
 | Exit Code | Name | Meaning |
 |:---:|---|---|
 | `0` | `Success` | Command completed successfully with no errors or blocking warnings. |
-| `1` | `GeneralError` | Unhandled error, invalid user input, or missing required parameter. |
-| `2` | `RepositoryNotFound` | Command run outside a DAWVC repository (no `.dawvc/` found in directory tree). |
+| `1` | `GeneralError` | General error, missing repository, invalid input or missing parameter. |
 | `3` | `CorruptRepository` | Internal repository integrity failure detected during validation. |
-| `4` | `DirtyWorkingTree` | Action prevented because workspace contains unsaved changes to tracked assets. |
+| `4` | `DirtyWorkingTree` | Dirty workspace on pull or merge. For fsck this indicates repository corruption. |
 | `5` | `MissingDependencies` | Incomplete commit blocked due to missing required `Bundle` assets. |
-| `6` | `DiagnosticFailure` | `doctor` or `fsck` found one or more unresolved warnings or errors. |
-| `7` | `InvalidArguments` | CLI syntax error or mutually incompatible flags passed. |
+| `6` | `DiagnosticFailure` | Blocking artifact health or integrity failure. |
+| `7` | `InvalidArguments` | Command validation failure or dirty workspace on switch or checkout. |
 | `8` | `RemoteError` | Remote transport failure, unreachable share/directory, repository ID mismatch, or schema error. |
 | `9` | `NonFastForward` | Push or pull rejected because the requested update is not a fast-forward (including a remote-ahead Push). |
 | `10` | `RecoveryRequired` | Active/unfinished workspace publication or conflicting recovery data; inspect `recover`. |
 | `11` | `RepositoryBusy` | Another cooperating local operation owns the working repository; await it and retry. |
-| `130` | `Cancelled` | Synchronization was cooperatively cancelled; inspect repository state before retrying. |
+| `130` | `Cancelled` | Cooperative cancellation. Inspect local and remote state before retrying. |
 
 ---
 
@@ -108,7 +114,7 @@ dawvc scan [--dir <path>] [--json]
 | Option | Type | Description |
 |---|---|---|
 | `--dir` | Path | Target repository directory (default: current repository). |
-| `--json` | Flag | Emits scan results as canonical JSON. |
+| `--json` | Flag | Emits the versioned scan response. |
 
 ---
 
@@ -159,7 +165,7 @@ dawvc log [-n <limit>] [--json] [--dir <path>]
 | Option | Type | Description |
 |---|---|---|
 | `-n`, `--limit` | Integer | Maximum number of commit entries to display (default: all). |
-| `--json` | Flag | Output commit log as JSON array. |
+| `--json` | Flag | Output the first-parent log in `data.entries`. |
 | `--dir` | Path | Target repository directory. |
 
 ---
@@ -305,22 +311,9 @@ dawvc doctor [--json] [--dir <path>]
 - **Status**: `Verified` (green), `Missing` (red), or `Mismatch` (red/yellow).
 - **Details**: Local filesystem path or diagnostic notes.
 
-#### Structured JSON Schema:
-When run with `--json`, each item in the `dependencies` array includes:
-```json
-{
-  "name": "Serum",
-  "kind": "Plugin",
-  "status": "Mismatch",
-  "isHealthy": false,
-  "expectedVersion": "1.3.6",
-  "detectedVersion": "1.2.0",
-  "resolvedPath": "C:\\Program Files\\Common Files\\VST3\\Serum.vst3",
-  "notes": "Installed version 1.2.0 is older than project version 1.3.6. Plugins must be the same or higher version."
-}
-```
-
-*Exits with code `0` if all dependencies are verified and healthy. Exits with code `6` (`DiagnosticFailure`) if any dependencies are missing, unregistered, or version-incompatible.*
+The legacy JSON report includes `artifactHealth`, `dependencyHealth` and
+`environmentHealth`. Blocking artifact issues return 6, blocking dependency
+issues return 5, and other completed reports return 0.
 
 ---
 
@@ -346,7 +339,7 @@ dawvc fsck [--artifacts] [--json] [--dir <path>]
 | `--json` | Flag | Emits fsck verification report as JSON. |
 | `--dir` | Path | Target repository directory. |
 
-*Exits with code `6` if repository or artifact corruption is detected.*
+Repository corruption returns 4. Artifact validation failure returns 6.
 
 
 ## `dawvc push` — filesystem collaboration extension

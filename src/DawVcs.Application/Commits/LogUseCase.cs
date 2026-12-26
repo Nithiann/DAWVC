@@ -31,12 +31,16 @@ public sealed class LogUseCase : IUseCase<LogRequest, LogResult>
         _contextFactory = contextFactory ?? throw new ArgumentNullException(nameof(contextFactory));
     }
 
-    public async Task<LogResult> ExecuteAsync(LogRequest request, CancellationToken cancellationToken = default)
+    public Task<LogResult> ExecuteAsync(LogRequest request, CancellationToken cancellationToken = default)
+        => ExecuteAsync(request, cancellationToken, null);
+
+    public async Task<LogResult> ExecuteAsync(LogRequest request, CancellationToken cancellationToken, IProgress<OperationProgress>? progress)
     {
         ArgumentNullException.ThrowIfNull(request);
 
         cancellationToken.ThrowIfCancellationRequested();
         using var context = _contextFactory(request.RepositoryDirectory);
+        progress?.Report(new OperationProgress(OperationStage.TraversingHistory));
         var currentBranch = context.GetCurrentBranch();
         var headCommitId = context.GetBranchCommit(currentBranch);
 
@@ -66,6 +70,7 @@ public sealed class LogUseCase : IUseCase<LogRequest, LogResult>
                 commit.Message,
                 commit.Parents));
 
+            progress?.Report(new OperationProgress(OperationStage.TraversingHistory, entries.Count));
             currentId = commit.Parents.Count > 0 ? commit.Parents[0] : null;
         }
 

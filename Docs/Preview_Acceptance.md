@@ -4,6 +4,17 @@ Scope: CLI/engine and FL Studio only; the GUI is a separate product. A green
 synthetic test does not certify opening a real project in FL Studio, two physical
 workstations, Windows OpenSSH, or a particular NAS/SMB deployment.
 
+## CLI contract smoke check
+
+Run `dawvc status --json` from the extracted package against a test repository.
+Validate [schema 1](CLI_JSON.md), compare process and envelope exit codes,
+then repeat with an unknown option to exercise the error response.
+Repeat with `--json --progress-json` and check stderr independently for
+[NDJSON events](CLI_Progress.md). Run
+`dotnet test -c Release --filter "FullyQualifiedName~JsonContractTests|FullyQualifiedName~JsonProgressTests"`
+for source builds. Linux CI also exercises stdin, SIGINT and SIGTERM against
+a blocking SSH stand-in with `python scripts/test_sync_cancellation.py`.
+
 ## Automated packaged-product check
 
 Requires Python 3.11+ for QA only; DAWVC users do not need Python. The Windows

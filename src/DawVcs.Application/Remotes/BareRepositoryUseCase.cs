@@ -75,7 +75,7 @@ public sealed class BareRepositoryUseCase(
                 {
                     context.SaveRemote(new RemoteConfig(RemoteName.Origin, source));
                     var fetched = await fetchUseCase.ExecuteAsync(new FetchRequest(work, "origin") { Operation = operation }, cancellationToken,
-                        progress is null ? null : new NestedOperationProgress(progress)).ConfigureAwait(false);
+                        progress is null ? null : new NestedOperationProgress(progress, stagingOnly: true)).ConfigureAwait(false);
                     objects = fetched.ObjectsFetched;
                     bytes = fetched.BytesFetched;
                     // Publish exactly the validated refs from this fetch, not a second advertisement.

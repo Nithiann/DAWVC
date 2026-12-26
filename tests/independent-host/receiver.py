@@ -97,8 +97,9 @@ def verify_graph(tip, expected, lookup):
 
 
 class Session:
-    def __init__(self, db):
+    def __init__(self, db, drop_publish_ack=False):
         self.db = db
+        self.drop_publish_ack = drop_publish_ack
         self.version = 1
         self.remaining = MAX_TRANSFER
         self.staged = {}
@@ -147,6 +148,8 @@ class Session:
         self.db.execute("INSERT OR REPLACE INTO refs VALUES (?, ?)", (self.branch, tip))
         self.db.commit()
         self.staged.clear()
+        if self.drop_publish_ack:
+            raise SystemExit(0)  # Simulate loss of the reply after durable publication.
         self.send()
 
     def serve(self, config, legacy):
@@ -219,9 +222,10 @@ def main():
     parser.add_argument("database", type=Path)
     parser.add_argument("configuration", type=Path)
     parser.add_argument("--legacy", action="store_true")
+    parser.add_argument("--drop-publish-ack", action="store_true")
     args = parser.parse_args()
     db = sqlite3.connect(args.database, timeout=1)
-    session = Session(db)
+    session = Session(db, args.drop_publish_ack)
     try:
         db.execute("CREATE TABLE IF NOT EXISTS objects(hash TEXT PRIMARY KEY, kind INTEGER, body BLOB)")
         db.execute("CREATE TABLE IF NOT EXISTS refs(name TEXT PRIMARY KEY, tip TEXT)")
