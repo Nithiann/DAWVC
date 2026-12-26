@@ -1,5 +1,10 @@
 # DAW Version Control — Technical Design
 
+The desktop integration boundary is a child process using the [CLI JSON contract](CLI_JSON.md). The CLI maps application results to public fields. Repository storage and the binary SSH protocol have independent schemas.
+The optional [progress stream](CLI_Progress.md) has its own schema on stderr.
+Cancellation requests use a dedicated stdin pipe. Application use cases own
+transaction boundaries and report durable milestones to the CLI.
+
 > **Working Name:** DAWVC  
 > **Document Version:** 1.1  
 > **Status:** Normative Technical Design / Implementation Baseline  

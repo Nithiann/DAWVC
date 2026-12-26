@@ -87,20 +87,28 @@ public sealed class PushUseCase(Func<string, IRepositoryContext> contexts, IRemo
         using var session = await writer.BeginPushAsync(remoteBranch, oldTip, cancellationToken).ConfigureAwait(false);
         var count = 0;
         long transferred = 0;
-        progress?.Report(new OperationProgress(OperationStage.TransferringObjects));
+        void ReportTransfer(long partial = 0) => progress?.Report(new OperationProgress(OperationStage.TransferringObjects, transferred + partial, unit: OperationProgressUnit.Bytes)
+        {
+            ObjectsProcessed = count,
+            TotalObjects = missing,
+            TotalBytes = bytesToSend
+        });
+        ReportTransfer();
         foreach (var header in closure.Objects)
         {
             await using var payload = await context.ObjectStore.OpenPayloadStreamAsync(header.PayloadHash, cancellationToken).ConfigureAwait(false);
-            if (await session.ReceiveObjectAsync(header, payload, cancellationToken).ConfigureAwait(false))
+            using var observed = progress is null ? null : new ProgressReadStream(payload, ReportTransfer);
+            if (await session.ReceiveObjectAsync(header, observed ?? payload, cancellationToken).ConfigureAwait(false))
             {
                 count++;
                 transferred = checked(transferred + (long)header.PayloadLength);
             }
-            progress?.Report(new OperationProgress(OperationStage.TransferringObjects, transferred, unit: OperationProgressUnit.Bytes));
+            ReportTransfer();
         }
+        cancellationToken.ThrowIfCancellationRequested();
         progress?.Report(new OperationProgress(OperationStage.UpdatingReferences));
         await session.PublishAsync(tip, cancellationToken).ConfigureAwait(false);
-        progress?.Report(new OperationProgress(OperationStage.Completed));
+        progress?.Report(new OperationProgress(OperationStage.Completed) { Published = PublishedChange.RemoteBranch });
         return new PushResult(remoteName, localBranch, remoteBranch, oldTip, tip, count, transferred, false, oldTip == tip && count == 0);
     }
 }

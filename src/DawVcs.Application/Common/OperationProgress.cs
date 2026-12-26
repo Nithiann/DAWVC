@@ -32,6 +32,16 @@ public enum OperationStage
     PromotingObjects
 }
 
+public enum PublishedChange
+{
+    StagingIndex,
+    LocalBranch,
+    Workspace,
+    TrackingReferences,
+    CloneConfiguration,
+    RemoteBranch
+}
+
 public enum OperationProgressUnit
 {
     Items,
@@ -49,6 +59,12 @@ public sealed record OperationProgress
     public long Completed { get; }
     public long? Total { get; }
     public OperationProgressUnit Unit { get; }
+
+    public long? ObjectsProcessed { get; init; }
+    public long? TotalObjects { get; init; }
+    public long? BytesProcessed { get; init; }
+    public long? TotalBytes { get; init; }
+    public PublishedChange? Published { get; init; }
 
     public OperationProgress(
         OperationStage stage,

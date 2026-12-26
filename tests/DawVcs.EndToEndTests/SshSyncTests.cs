@@ -48,6 +48,60 @@ public sealed class SshSyncTests : IDisposable
         WritePolicy(true);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Handshake_ReportsEffectivePermissionsAndPolicy(bool allowPush)
+    {
+        WritePolicy(allowPush);
+        var policy = ServeConfiguration.Load(Policy) with
+        {
+            MaxObjectBytes = 32,
+            MaxTransferBytes = 256,
+            MaxRequests = 10,
+            SessionTimeoutSeconds = 120
+        };
+        File.WriteAllText(Policy, JsonSerializer.Serialize(policy));
+        using var transport = Factory.CreateTransport(Url);
+        var hello = await transport.HandshakeAsync();
+        hello.ProtocolVersion.Should().Be(2);
+        hello.Capabilities.Should().Be(new RemoteCapabilities(true, allowPush, 32, 256, 10, 120, allowPush));
+        (await transport.ListRefsAsync()).Should().BeEmpty();
+        var writer = (IRemotePushTransport)transport;
+        if (!allowPush)
+        {
+            var denied = await Assert.ThrowsAsync<PushRejectedException>(() => writer.BeginPushAsync(BranchName.Main, null));
+            denied.Message.Should().Contain("read-only");
+            return;
+        }
+
+        using var session = await writer.BeginPushAsync(BranchName.Main, null);
+        var header = new ObjectEnvelopeHeader(ObjectType.Blob, 33, Blake3ContentHasher.Hash(new byte[33]));
+        var rejected = await Assert.ThrowsAsync<PushRejectedException>(() => session.ReceiveObjectAsync(header, Stream.Null));
+        rejected.Message.Should().Contain("object size limit");
+    }
+
+    [Theory]
+    [InlineData(1, 2)]
+    [InlineData(2, 1)]
+    public async Task Protocol_PinsVersionAndOmitsExtensionsForLegacyClients(int version, int changed)
+    {
+        using var input = new MemoryStream();
+        using var output = new MemoryStream();
+        await RemoteWire.WriteAsync(input, new WireRequest { Version = version, Operation = "hello", Repository = "projects/song" }, default);
+        await RemoteWire.WriteAsync(input, new WireRequest { Version = changed, Operation = "refs" }, default);
+        input.Position = 0;
+        (await RemoteProtocolServer.RunAsync(input, output, ServeConfiguration.Load(Policy))).Should().Be(8);
+        output.Position = 0;
+        using var document = await RemoteWire.ReadAsync<JsonDocument>(output, default);
+        var hello = document!.RootElement;
+        hello.GetProperty("Version").GetInt32().Should().Be(version);
+        hello.TryGetProperty("Capabilities", out _).Should().Be(version == 2);
+        var error = await RemoteWire.ReadAsync<WireResponse>(output, default);
+        error!.Version.Should().Be(version);
+        error.Error.Should().Be("incompatible");
+    }
+
     [Fact]
     public async Task PushCloneFetchAndPull_UseOneProtocolAndRestoreIdenticalBytes()
     {

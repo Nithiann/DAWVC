@@ -3,6 +3,7 @@
 Run after a Release build. DAWVC_DOTNET selects a dotnet outside PATH.
 A temporary ssh shim blocks connection setup so cancellation is deterministic.
 """
+import json
 import os
 from pathlib import Path
 import shlex
@@ -49,9 +50,15 @@ def main():
         env = os.environ.copy()
         env["PATH"] = str(shim) + os.pathsep + env["PATH"]
         env["DAWVC_TEST_READY"] = str(marker)
-        for command in ("push", "fetch", "pull", "clone"):
+        cases = [(name, "human") for name in ("push", "fetch", "pull", "clone")]
+        cases.extend([("fetch", "stdin"), ("push", "sigint"), ("clone", "sigterm")])
+        for command, mode in cases:
             marker.unlink(missing_ok=True)
             args = [command, "--dir", str(source)] if command != "clone" else ["clone", "dawvc://test-host/song", str(root / "clone")]
+            if mode != "human":
+                args.extend(["--json", "--progress-json"])
+            if mode == "stdin":
+                args.append("--cancel-stdin")
             process = subprocess.Popen(
                 [dotnet, dll, *args], cwd=repo, env=env, stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True,
@@ -64,16 +71,28 @@ def main():
                     time.sleep(0.05)
                 assert marker.exists() and marker.read_text().isdigit(), f"{command}: SSH setup did not start"
                 child_pid = int(marker.read_text())
-                process.send_signal(signal.SIGINT)
+                if mode == "stdin":
+                    process.stdin.write(b"cancel\n")
+                    process.stdin.flush()
+                else:
+                    process.send_signal(signal.SIGTERM if mode == "sigterm" else signal.SIGINT)
                 output, error = process.communicate(timeout=10)
                 assert process.returncode == 130, (command, process.returncode, output.decode(), error.decode())
+                if mode != "human":
+                    result = json.loads(output)
+                    assert result["exitCode"] == 130 and result["error"]["code"] == "OPERATION_CANCELLED", result
+                    assert not result["publishedChanges"] and not result["publicationUncertain"]
+                    events = [json.loads(line) for line in error.splitlines()]
+                    assert events[0]["phase"] == "started" and events[-1]["phase"] == "cancelled", events
+                    assert all(e.get("phase") != "completed" for e in events)
+                    assert b"test-host" not in output + error
                 try:
                     os.kill(child_pid, 0)
                 except ProcessLookupError:
                     pass
                 else:
                     raise AssertionError(f"{command}: SSH child still alive after CLI completion")
-                print(f"{command}: SIGINT returned 130 and the SSH child exited.", flush=True)
+                print(f"{command} ({mode}): cancellation returned 130 and the SSH child exited.", flush=True)
             finally:
                 if process.poll() is None:
                     os.killpg(process.pid, signal.SIGKILL)

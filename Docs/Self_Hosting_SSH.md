@@ -1,11 +1,51 @@
 # Self-hosting DAWVC over SSH
 
-PC, NAS and server hosting use the same protocol. The host needs a compatible .NET
-10 DAWVC deployment and an OpenSSH server. Clients need DAWVC and the OpenSSH
-client (`ssh`) in PATH. No permanent DAWVC daemon runs: SSH starts a temporary
-`dawvc serve` process for each connection, which stops after disconnect. The host
-must be online and reachable. Standard GitHub/GitLab Git endpoints do not speak
-this protocol; a future hosted UI can use the same DAWVC receiver.
+Start with the [receiver installation guide](../packaging/self-host/README.md)
+and [read-only policy template](../packaging/self-host/serve.example.json).
+The dedicated archive is `dawvc-host-v<version>-net10.zip`. Verify its matching
+`.zip.sha256` before extracting. The archive uses the .NET 10 runtime and
+an OpenSSH server. No web interface or DAWVC cloud account is required.
+
+The examples below use `dawvc` for the CLI. For the extracted host kit substitute
+`dotnet /absolute/path/to/dawvc.dll`. Use absolute executable paths in forced
+commands. The standalone Windows x64 CLI can also serve repositories.
+Clients need DAWVC and the OpenSSH client (`ssh`) in PATH. SSH starts a temporary
+`dawvc serve` process for each connection. The host must be online and reachable.
+
+For custom storage or identity services, see [Connecting a host](Hosting_Adapter.md).
+
+## Finding help offline
+
+Run `dawvc serve --help` on the host for the forced command and default policy
+location. With the extracted kit use `dotnet /opt/dawvc/dawvc.dll serve --help`.
+This prints help and exits without opening a session. Use `dawvc init --help`
+for empty bare provisioning or `dawvc clone --help` to copy history too.
+
+On the client, `dawvc remote --help` explains version negotiation. For example,
+after verifying the host key and configuring the SSH agent, run these commands
+from the original repository on the main branch. Replace the account, host,
+port and alias with your own.
+
+```sh
+dawvc remote add studio dawvc://alice@studio:2222/projects/song
+dawvc remote track studio main
+dawvc fetch studio
+dawvc push --dry-run
+```
+
+The first two commands only change local settings. Fetch needs read access.
+The push preview contacts the host and requires write permission, even though
+it leaves the remote branch unchanged. A read-only user can still clone,
+fetch and pull. See `dawvc remote track --help` for a different local branch.
+
+## Protocol compatibility
+
+The CLI first requests [SSH v2](Remote_Protocol_v2.md). The receiver reports
+effective access, supported versions, push preflight support and session limits
+from the existing policy. No configuration migration is needed. Older clients
+still receive v1 replies. A v1-only receiver that explicitly rejects v2 costs
+one extra SSH connection. A denied alias or read-only policy never triggers
+a version retry.
 
 ## Host configuration
 
@@ -144,8 +184,10 @@ Linux user with `ssh`, `/usr/sbin/sshd` and `ssh-keygen` installed. Set
 temporary host/client keys, a localhost SSH daemon on a free port, isolated
 known_hosts/configuration and test repositories, then cleans them up. It verifies
 real push/clone/fetch/pull, byte identity and rejection of unknown/changed keys.
-No production SSH configuration or account state is changed. The source checkout
-must have secure ancestor ownership/modes, as required by OpenSSH StrictModes.
+No production SSH configuration or account state is changed. The test creates its private
+temporary directory under the current user's home for OpenSSH StrictModes.
+Use [the independent host comparison](../tests/independent-host/README.md)
+to repeat the workflow against Python receivers with and without v2 support.
 
 
 ## Host workspace recovery

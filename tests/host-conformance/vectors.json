@@ -1,0 +1,27 @@
+{
+  "blob": {
+    "type": 1,
+    "hash": "fbfa20795159f2d375d756a1e92363d4fb7098968fabfde73e84e3169e32d0c5",
+    "payload": "DAWVC synthetic\u0000audio\n"
+  },
+  "snapshot": {
+    "type": 3,
+    "hash": "1f5cc02221fee1841ae50418e893219ed66626641b07053de3a13a41839f760e",
+    "payload": "{\"aggregateHash\":\"e1ec0453d9f7faf0075cbe35d4b9e3d408feb0587e34d22ec7d39b4befbc18bd\",\"containerKind\":1,\"createdAt\":1700000000000,\"dawName\":\"Synthetic\",\"dependencies\":[],\"entries\":[{\"blobId\":\"fbfa20795159f2d375d756a1e92363d4fb7098968fabfde73e84e3169e32d0c5\",\"hash\":\"fbfa20795159f2d375d756a1e92363d4fb7098968fabfde73e84e3169e32d0c5\",\"path\":\"song.flp\",\"role\":1,\"size\":22}],\"incompleteReason\":null,\"isComplete\":true,\"metadata\":{},\"schemaVersion\":1}"
+  },
+  "root": {
+    "type": 4,
+    "hash": "0a8ece28171b639c36b9af47ff8a43785958a8cd6af02dbd6c5e7a5ee5c76c41",
+    "payload": "{\"author\":\"Fixture\",\"message\":\"base\",\"parents\":[],\"schemaVersion\":1,\"snapshotId\":\"1f5cc02221fee1841ae50418e893219ed66626641b07053de3a13a41839f760e\",\"timestamp\":1700000000000}"
+  },
+  "left": {
+    "type": 4,
+    "hash": "31c1d2f846653b89deecb059b8ed3e5c2b7cdec58ae059e607b6cc42842eab2b",
+    "payload": "{\"author\":\"Fixture\",\"message\":\"left\",\"parents\":[\"0a8ece28171b639c36b9af47ff8a43785958a8cd6af02dbd6c5e7a5ee5c76c41\"],\"schemaVersion\":1,\"snapshotId\":\"1f5cc02221fee1841ae50418e893219ed66626641b07053de3a13a41839f760e\",\"timestamp\":1700000001000}"
+  },
+  "right": {
+    "type": 4,
+    "hash": "9a75143c7c6e1c985d6ba286ea8aa28e05cb8fbb2b6ac390f05b499020ef7727",
+    "payload": "{\"author\":\"Fixture\",\"message\":\"right\",\"parents\":[\"0a8ece28171b639c36b9af47ff8a43785958a8cd6af02dbd6c5e7a5ee5c76c41\"],\"schemaVersion\":1,\"snapshotId\":\"1f5cc02221fee1841ae50418e893219ed66626641b07053de3a13a41839f760e\",\"timestamp\":1700000002000}"
+  }
+}

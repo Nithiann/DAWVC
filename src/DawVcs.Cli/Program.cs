@@ -1,5 +1,7 @@
 using System.CommandLine;
+using System.CommandLine.Builder;
 using System.CommandLine.Invocation;
+using System.CommandLine.Parsing;
 using System.Text.Json;
 
 using DawVcs.Adapters.Abstractions;
@@ -56,10 +58,11 @@ public static class Program
 
         using var serviceProvider = services.BuildServiceProvider();
 
+        JsonResponse? response = null;
         var rootCommand = new RootCommand("DAWVC — Version control and dependency management for DAWs");
 
         // Protocol-only stdout: this command runs transiently under OpenSSH.
-        var serveCommand = new Command("serve", "Serve allowlisted repositories over an SSH stdio session");
+        var serveCommand = new Command("serve", "Serve configured repositories over SSH (one session per connection)");
         var serveConfig = new Option<string?>("--config", "Host-owned policy file (default: ~/.config/dawvc/serve.json)");
         serveCommand.AddOption(serveConfig);
         serveCommand.SetHandler(async (InvocationContext invocation) =>
@@ -78,7 +81,7 @@ public static class Program
         rootCommand.AddCommand(serveCommand);
 
         // --- dawvc init ---
-        var initCommand = new Command("init", "Initialize a new DAWVC repository");
+        var initCommand = new Command("init", "Initialize a working repository or an empty bare host repository");
         var initDirOption = new Option<string?>("--dir", "Target directory to initialize (default: current directory)");
         var initNameOption = new Option<string?>("--name", "Custom project name");
         var initPrimaryOption = new Option<string?>("--primary", "Explicit path to the primary DAW project file");
@@ -106,14 +109,16 @@ public static class Program
                     if (string.IsNullOrWhiteSpace(from) || name is not null || primary is not null)
                         throw new ArgumentException("init --bare requires --from <source>; --name and --primary are inherited and cannot be overridden.");
                     var provisioned = await serviceProvider.GetRequiredService<BareRepositoryUseCase>()
-                        .ExecuteAsync(new BareRepositoryRequest(from, targetDir), invocation.GetCancellationToken());
+                        .ExecuteAsync(new BareRepositoryRequest(from, targetDir), response?.Token ?? invocation.GetCancellationToken(), response?.Progress);
+                    if (response is not null) { response.Set(provisioned); return; }
                     AnsiConsole.MarkupLine($"[green]✓[/] Initialized empty bare repository in [bold]{Markup.Escape(PathRedactor.Redact(provisioned.TargetDirectory))}[/]");
                     AnsiConsole.MarkupLine($"  [dim]Repository ID:[/] {provisioned.Configuration.RepositoryId}");
                     return;
                 }
                 if (from is not null) throw new ArgumentException("--from requires --bare.");
                 var useCase = serviceProvider.GetRequiredService<InitRepositoryUseCase>();
-                var result = await useCase.ExecuteAsync(new InitRequest(targetDir, name, primary), invocation.GetCancellationToken());
+                var result = await useCase.ExecuteAsync(new InitRequest(targetDir, name, primary), response?.Token ?? invocation.GetCancellationToken());
+                if (response is not null) { response.Set(result); return; }
 
                 if (result.WasAlreadyInitialized)
                 {
@@ -129,6 +134,7 @@ public static class Program
                 AnsiConsole.MarkupLine($"  [dim]Primary File:[/]  [cyan]{Markup.Escape(result.PrimaryArtifact.Value)}[/]");
                 AnsiConsole.MarkupLine($"  [dim]Branch:[/]        [yellow]{result.DefaultBranch.Value}[/]");
             }
+            catch (Exception) when (response is not null) { throw; }
             catch (OperationCanceledException) { invocation.ExitCode = 130; WriteError("Initialization cancelled; inspect the destination before retrying."); }
             catch (RemoteException ex) { invocation.ExitCode = 8; WriteError(ex.Message); }
             catch (PathSecurityException ex) { invocation.ExitCode = 3; WriteError(ex.Message); }
@@ -163,9 +169,11 @@ public static class Program
                 };
                 var result = await serviceProvider.GetRequiredService<MergeUseCase>().ExecuteAsync(new MergeRequest(
                     ResolveRepoDirectory(parsed.GetValueForOption(mergeDir)), parsed.GetValueForArgument(mergeReference),
-                    take, parsed.GetValueForOption(mergeMessage)!, parsed.GetValueForOption(mergeAuthor)), invocation.GetCancellationToken());
+                    take, parsed.GetValueForOption(mergeMessage)!, parsed.GetValueForOption(mergeAuthor)), response?.Token ?? invocation.GetCancellationToken(), response?.Progress);
+                if (response is not null) { response.Set(result); return; }
                 AnsiConsole.MarkupLine($"[green]✓[/] Created merge [bold]{result.CommitId.ToString()[..8]}[/] using the {take.ToString().ToLowerInvariant()} snapshot; both parent histories are preserved.");
             }
+            catch (Exception) when (response is not null) { throw; }
             catch (DirtyWorkspaceException ex) { invocation.ExitCode = 4; WriteError(ex.Message); }
             catch (RepositoryStateChangedException ex) { invocation.ExitCode = 7; WriteError(ex.Message); }
             catch (ArgumentException ex) { invocation.ExitCode = 7; WriteError(ex.Message); }
@@ -191,16 +199,19 @@ public static class Program
                 var root = ResolveRepoDirectory(invocation.ParseResult.GetValueForOption(recoverDir));
                 if (invocation.ParseResult.GetValueForOption(recoverRollback))
                 {
-                    var result = await serviceProvider.GetRequiredService<WorkspaceRecoveryUseCase>().RollbackAsync(root, invocation.GetCancellationToken());
+                    var result = await serviceProvider.GetRequiredService<WorkspaceRecoveryUseCase>().RollbackAsync(root, response?.Token ?? invocation.GetCancellationToken(), response?.Progress);
+                    if (response is not null) { response.Set(result); return; }
                     AnsiConsole.MarkupLine($"[green]✓[/] Recovery finished: {result.RolledBack} rolled back, {result.CommittedCleaned} committed transaction(s) cleaned.");
                 }
                 else
                 {
-                    var pending = await WorkspaceRecoveryUseCase.InspectAsync(root, invocation.GetCancellationToken());
+                    var pending = await WorkspaceRecoveryUseCase.InspectAsync(root, response?.Token ?? invocation.GetCancellationToken());
+                    if (response is not null) { response.Set(pending); return; }
                     foreach (var item in pending) AnsiConsole.MarkupLine($"[yellow]{item.Id}[/] {item.State}: {item.Files} file(s), {item.StagedEntries} saved staged entry/entries.");
                     if (pending.Count == 0) AnsiConsole.MarkupLine("No pending workspace transactions.");
                 }
             }
+            catch (Exception) when (response is not null) { throw; }
             catch (RepositoryBusyException ex) { invocation.ExitCode = 11; WriteError(ex.Message); }
             catch (WorkspaceRecoveryRequiredException ex) { invocation.ExitCode = 10; WriteError(ex.Message); }
             catch (OperationCanceledException) { invocation.ExitCode = 130; WriteError("Recovery cancelled; retain the transaction and retry after inspecting state."); }
@@ -226,7 +237,8 @@ public static class Program
             {
                 var repoDir = ResolveRepoDirectory(dir);
                 var useCase = serviceProvider.GetRequiredService<CommitUseCase>();
-                var result = await useCase.ExecuteAsync(new CommitRequest(repoDir, message, author, allowIncomplete, consolidate));
+                var result = await useCase.ExecuteAsync(new CommitRequest(repoDir, message, author, allowIncomplete, consolidate), response?.Token ?? default, response?.Progress);
+                if (response is not null) { response.Set(result); return; }
 
                 AnsiConsole.MarkupLine($"[green]✓[/] ([yellow]{result.Branch.Value}[/] [bold]{result.CommitId.ToString()[..8]}[/]) {Markup.Escape(result.Message)}");
                 AnsiConsole.MarkupLine($"  [dim]Author:[/]   {Markup.Escape(result.Author)}");
@@ -236,12 +248,13 @@ public static class Program
                     AnsiConsole.MarkupLine($"  [yellow]![/] [bold yellow]Incomplete snapshot:[/] {Markup.Escape(result.IncompleteReason ?? "Ontbrekende afhankelijkheden")}");
                 }
             }
+            catch (Exception) when (response is not null) { throw; }
             catch (IncompleteDependencyException ex)
             {
                 WriteError($"Incomplete dependency (Exit Code 5): {ex.Message}", 5);
                 AnsiConsole.MarkupLine("[yellow]Remediation:[/] Add the missing files to the project directory or use [bold]dawvc commit -m \"...\" --allow-incomplete[/]");
             }
-            catch (InvalidOperationException ex) when (ex.Message.Contains("clean", StringComparison.OrdinalIgnoreCase))
+            catch (NothingToCommitException ex)
             {
                 AnsiConsole.MarkupLine($"[yellow]{Markup.Escape(PathRedactor.Redact(ex.Message))}[/]");
                 Environment.ExitCode = 0;
@@ -267,7 +280,8 @@ public static class Program
             {
                 var repoDir = ResolveRepoDirectory(dir);
                 var useCase = serviceProvider.GetRequiredService<LogUseCase>();
-                var result = await useCase.ExecuteAsync(new LogRequest(repoDir, limit));
+                var result = await useCase.ExecuteAsync(new LogRequest(repoDir, limit), response?.Token ?? default, response?.Progress);
+                if (response is not null) { response.Set(result); return; }
 
                 if (result.Entries.Count == 0)
                 {
@@ -288,6 +302,7 @@ public static class Program
                     AnsiConsole.WriteLine();
                 }
             }
+            catch (Exception) when (response is not null) { throw; }
             catch (RepositoryBusyException ex) { WriteError(ex.Message, 11); }
             catch (WorkspaceRecoveryRequiredException ex) { WriteError(ex.Message, 10); }
             catch (Exception ex)
@@ -297,7 +312,7 @@ public static class Program
         }, logLimitOption, logDirOption);
 
         // --- dawvc checkout ---
-        var checkoutCommand = new Command("checkout", "Checkout a commit or branch into the workspace or an external directory (FR-CHK-001..015)");
+        var checkoutCommand = new Command("checkout", "Restore a commit or branch in the workspace or another directory");
         var checkoutRefArg = new Argument<string>("reference", "Commit hash or branch name to checkout");
         var checkoutRestoreToOption = new Option<string?>("--restore-to", "Target directory to restore project artifacts into without touching active workspace");
         var checkoutForceOption = new Option<bool>("--force", "Force checkout on a dirty workspace after creating a full recovery copy");
@@ -313,7 +328,8 @@ public static class Program
             {
                 var repoDir = ResolveRepoDirectory(dir);
                 var useCase = serviceProvider.GetRequiredService<CheckoutUseCase>();
-                var result = await useCase.ExecuteAsync(new CheckoutRequest(repoDir, reference, restoreTo, force));
+                var result = await useCase.ExecuteAsync(new CheckoutRequest(repoDir, reference, restoreTo, force), response?.Token ?? default, response?.Progress);
+                if (response is not null) { response.Set(result); return; }
 
                 if (!string.IsNullOrEmpty(result.RecoveryDirectory))
                 {
@@ -354,6 +370,7 @@ public static class Program
                     }
                 }
             }
+            catch (Exception) when (response is not null) { throw; }
             catch (DirtyWorkspaceException ex)
             {
                 WriteError(ex.Message, 7);
@@ -371,7 +388,7 @@ public static class Program
         }, checkoutRefArg, checkoutRestoreToOption, checkoutForceOption, checkoutDirOption);
 
         // --- dawvc bind ---
-        var bindCommand = new Command("bind", "Bind a dependency to a local file or directory (FR-BND-006)");
+        var bindCommand = new Command("bind", "Bind a dependency to a local file or directory");
         var bindDepIdArg = new Argument<string>("dependency-id", "The ID of the dependency to bind");
         var bindPathArg = new Argument<string>("path", "The local filesystem path to bind to");
         var bindDirOption = new Option<string?>("--dir", "Repository directory");
@@ -385,7 +402,8 @@ public static class Program
             {
                 var repoDir = ResolveRepoDirectory(dir);
                 var useCase = serviceProvider.GetRequiredService<BindDependencyUseCase>();
-                var result = await useCase.ExecuteAsync(new BindDependencyRequest(repoDir, depId, path));
+                var result = await useCase.ExecuteAsync(new BindDependencyRequest(repoDir, depId, path), response?.Token ?? default);
+                if (response is not null) { response.Set(result); return; }
                 var b = result.Binding;
                 var redactedLocator = PathRedactor.Redact(b.Locator);
 
@@ -405,6 +423,7 @@ public static class Program
                         break;
                 }
             }
+            catch (Exception) when (response is not null) { throw; }
             catch (RepositoryBusyException ex) { WriteError(ex.Message, 11); }
             catch (WorkspaceRecoveryRequiredException ex) { WriteError(ex.Message, 10); }
             catch (Exception ex)
@@ -424,7 +443,8 @@ public static class Program
             {
                 var repoDir = ResolveRepoDirectory(dir);
                 var useCase = serviceProvider.GetRequiredService<StatusUseCase>();
-                var result = await useCase.ExecuteAsync(new StatusRequest(repoDir));
+                var result = await useCase.ExecuteAsync(new StatusRequest(repoDir), response?.Token ?? default, response?.Progress);
+                if (response is not null) { response.Set(result); return; }
                 var s = result.Status;
 
                 AnsiConsole.MarkupLine($"On branch [yellow]{s.CurrentBranch.Value}[/]");
@@ -481,6 +501,7 @@ public static class Program
                     AnsiConsole.MarkupLine("nothing to commit, working tree clean");
                 }
             }
+            catch (Exception) when (response is not null) { throw; }
             catch (RepositoryBusyException ex) { WriteError(ex.Message, 11); }
             catch (WorkspaceRecoveryRequiredException ex) { WriteError(ex.Message, 10); }
             catch (Exception ex)
@@ -491,7 +512,7 @@ public static class Program
 
         // --- dawvc add ---
         var addCommand = new Command("add", "Add file contents to the staging area");
-        var addPathsArg = new Argument<string[]>("paths", () => Array.Empty<string>(), "Files to add content from");
+        var addPathsArg = new Argument<string[]>("paths", "Files to stage") { Arity = ArgumentArity.ZeroOrMore };
         var addAllOption = new Option<bool>(AllAliases, "Add all untracked and modified files to staging");
         var addDirOption = new Option<string?>("--dir", "Repository directory");
         addCommand.AddArgument(addPathsArg);
@@ -504,7 +525,8 @@ public static class Program
             {
                 var repoDir = ResolveRepoDirectory(dir);
                 var useCase = serviceProvider.GetRequiredService<AddUseCase>();
-                var result = await useCase.ExecuteAsync(new AddRequest(repoDir, paths, all));
+                var result = await useCase.ExecuteAsync(new AddRequest(repoDir, paths, all), response?.Token ?? default, response?.Progress);
+                if (response is not null) { response.Set(result); return; }
 
                 AnsiConsole.MarkupLine($"[green]✓[/] Staged [bold]{result.StagedPaths.Count}[/] file(s)");
                 foreach (var path in result.StagedPaths)
@@ -512,6 +534,7 @@ public static class Program
                     AnsiConsole.MarkupLine($"  [green]+[/] {Markup.Escape(path.Value)}");
                 }
             }
+            catch (Exception) when (response is not null) { throw; }
             catch (RepositoryBusyException ex) { WriteError(ex.Message, 11); }
             catch (WorkspaceRecoveryRequiredException ex) { WriteError(ex.Message, 10); }
             catch (Exception ex)
@@ -537,7 +560,8 @@ public static class Program
                 var useCase = serviceProvider.GetRequiredService<ScanUseCase>();
                 var timeout = timeoutSec.HasValue ? TimeSpan.FromSeconds(timeoutSec.Value) : ScanUseCase.DefaultTimeout;
 
-                var result = await useCase.ExecuteAsync(new ScanRequest(targetDir, file, timeout));
+                var result = await useCase.ExecuteAsync(new ScanRequest(targetDir, file, timeout), response?.Token ?? default, response?.Progress);
+                if (response is not null) { response.Set(result); return; }
                 var detection = result.Detection;
 
                 string statusColor = detection.Status switch
@@ -626,6 +650,7 @@ public static class Program
                 }
                 AnsiConsole.WriteLine();
             }
+            catch (Exception) when (response is not null) { throw; }
             catch (RepositoryBusyException ex) { WriteError(ex.Message, 11); }
             catch (WorkspaceRecoveryRequiredException ex) { WriteError(ex.Message, 10); }
             catch (Exception ex)
@@ -635,9 +660,9 @@ public static class Program
         }, scanDirOption, scanFileOption, scanTimeoutOption);
 
         // --- dawvc branch ---
-        var branchCommand = new Command("branch", "List, create, or delete branches (FR-BRA-001..003)");
-        var branchNameArg = new Argument<string?>("name", () => null, "Branch name to create");
-        var branchStartArg = new Argument<string?>("start-point", () => null, "Starting commit or reference");
+        var branchCommand = new Command("branch", "List, create, or delete branches");
+        var branchNameArg = new Argument<string?>("name", "Branch name to create") { Arity = ArgumentArity.ZeroOrOne };
+        var branchStartArg = new Argument<string?>("start-point", "Starting commit or reference") { Arity = ArgumentArity.ZeroOrOne };
         var branchDeleteOption = new Option<string?>(["-d", "--delete"], "Delete a branch");
         var branchForceDeleteOption = new Option<string?>(["-D", "--force-delete"], "Force delete a branch");
         var branchDirOption = new Option<string?>("--dir", "Repository directory");
@@ -658,20 +683,23 @@ public static class Program
                 var branchToDelete = forceDeleteName ?? deleteName;
                 if (!string.IsNullOrWhiteSpace(branchToDelete))
                 {
-                    await useCase.DeleteAsync(new BranchDeleteRequest(repoDir, branchToDelete, forceDeleteName != null));
+                    var deleted = await useCase.DeleteAsync(new BranchDeleteRequest(repoDir, branchToDelete, forceDeleteName != null), response?.Token ?? default);
+                    if (response is not null) { response.Deleted(branchToDelete, deleted); return; }
                     AnsiConsole.MarkupLine($"[green]✓[/] Deleted branch [yellow]{Markup.Escape(branchToDelete)}[/]");
                     return;
                 }
 
                 if (!string.IsNullOrWhiteSpace(name))
                 {
-                    var created = await useCase.CreateAsync(new BranchCreateRequest(repoDir, name, startPoint));
+                    var created = await useCase.CreateAsync(new BranchCreateRequest(repoDir, name, startPoint), response?.Token ?? default);
+                    if (response is not null) { response.Set(created); return; }
                     AnsiConsole.MarkupLine($"[green]✓[/] Created branch [yellow]{Markup.Escape(created.Name.Value)}[/] at [bold]{(created.CommitId?.ToString()[..8] ?? "HEAD")}[/]");
                     return;
                 }
 
                 // List branches
-                var branches = await useCase.ListAsync(repoDir);
+                var branches = await useCase.ListAsync(repoDir, response?.Token ?? default);
+                if (response is not null) { response.Set(branches); return; }
                 foreach (var b in branches)
                 {
                     var commitShort = b.CommitId.HasValue ? b.CommitId.Value.ToString()[..8] : "(no commits)";
@@ -685,6 +713,7 @@ public static class Program
                     }
                 }
             }
+            catch (Exception) when (response is not null) { throw; }
             catch (RepositoryBusyException ex) { WriteError(ex.Message, 11); }
             catch (WorkspaceRecoveryRequiredException ex) { WriteError(ex.Message, 10); }
             catch (Exception ex)
@@ -694,7 +723,7 @@ public static class Program
         }, branchNameArg, branchStartArg, branchDeleteOption, branchForceDeleteOption, branchDirOption);
 
         // --- dawvc switch ---
-        var switchCommand = new Command("switch", "Switch branches or restore working tree files (FR-BRA-004..007)");
+        var switchCommand = new Command("switch", "Switch branches or restore working tree files");
         var switchBranchArg = new Argument<string>("branch", "Branch name to switch to");
         var switchCreateOption = new Option<bool>(["-c", "-b", "--create"], "Create and switch to a new branch");
         var switchStartPointOption = new Option<string?>("--start-point", "Starting commit when creating a new branch");
@@ -713,7 +742,8 @@ public static class Program
             {
                 var repoDir = ResolveRepoDirectory(dir);
                 var useCase = serviceProvider.GetRequiredService<SwitchUseCase>();
-                var result = await useCase.ExecuteAsync(new SwitchRequest(repoDir, branch, create, startPoint, force));
+                var result = await useCase.ExecuteAsync(new SwitchRequest(repoDir, branch, create, startPoint, force), response?.Token ?? default, response?.Progress);
+                if (response is not null) { response.Set(result); return; }
 
                 if (result.AlreadyOnBranch)
                 {
@@ -735,6 +765,7 @@ public static class Program
                     AnsiConsole.MarkupLine($"  [yellow]⚠ Recovery copy created:[/] [dim]{Markup.Escape(PathRedactor.Redact(result.RecoveryDirectory))}[/]");
                 }
             }
+            catch (Exception) when (response is not null) { throw; }
             catch (DirtyWorkspaceException ex)
             {
                 WriteError($"Dirty workspace (Exit Code 7): {ex.Message}", 7);
@@ -754,7 +785,7 @@ public static class Program
         }, switchBranchArg, switchCreateOption, switchStartPointOption, switchForceOption, switchDirOption);
 
         // --- dawvc doctor ---
-        var doctorCommand = new Command("doctor", "Evaluate repository health, dependency reproducibility, and DAW environment (FR-DOC-001..010)");
+        var doctorCommand = new Command("doctor", "Evaluate repository health, dependency reproducibility, and DAW environment");
         var doctorJsonOption = new Option<bool>("--json", "Output diagnostics report as JSON");
         var doctorDirOption = new Option<string?>("--dir", "Repository directory");
 
@@ -767,7 +798,7 @@ public static class Program
             {
                 var repoDir = ResolveRepoDirectory(dir);
                 var useCase = serviceProvider.GetRequiredService<DoctorUseCase>();
-                var report = await useCase.ExecuteAsync(new DoctorRequest(repoDir));
+                var report = await useCase.ExecuteAsync(new DoctorRequest(repoDir), response?.Token ?? default, response?.Progress);
 
                 if (json)
                 {
@@ -958,6 +989,7 @@ public static class Program
                     Environment.ExitCode = 0;
                 }
             }
+            catch (Exception) when (response is not null) { throw; }
             catch (RepositoryBusyException ex) { WriteError(ex.Message, 11); }
             catch (WorkspaceRecoveryRequiredException ex) { WriteError(ex.Message, 10); }
             catch (Exception ex)
@@ -967,8 +999,8 @@ public static class Program
         }, doctorJsonOption, doctorDirOption);
 
         // --- dawvc fsck ---
-        var fsckCommand = new Command("fsck", "Verify repository object graph and integrity without auto-repair (FR-FSC-001..008, AC-012)");
-        var fsckArtifactsOption = new Option<bool>("--artifacts", "Perform deep native adapter validation on project artifacts (AC-012)");
+        var fsckCommand = new Command("fsck", "Verify repository object graph and integrity without auto-repair");
+        var fsckArtifactsOption = new Option<bool>("--artifacts", "Perform deep native adapter validation on project artifacts");
         var fsckJsonOption = new Option<bool>("--json", "Output integrity report as JSON");
         var fsckDirOption = new Option<string?>("--dir", "Repository directory");
 
@@ -982,7 +1014,7 @@ public static class Program
             {
                 var repoDir = ResolveRepoDirectory(dir);
                 var useCase = serviceProvider.GetRequiredService<FsckUseCase>();
-                var report = await useCase.ExecuteAsync(new FsckRequest(repoDir, artifacts));
+                var report = await useCase.ExecuteAsync(new FsckRequest(repoDir, artifacts), response?.Token ?? default, response?.Progress);
 
                 if (json)
                 {
@@ -1058,6 +1090,7 @@ public static class Program
                     Environment.ExitCode = 0;
                 }
             }
+            catch (Exception) when (response is not null) { throw; }
             catch (RepositoryBusyException ex) { WriteError(ex.Message, 11); }
             catch (WorkspaceRecoveryRequiredException ex) { WriteError(ex.Message, 10); }
             catch (Exception ex)
@@ -1067,25 +1100,28 @@ public static class Program
         }, fsckArtifactsOption, fsckJsonOption, fsckDirOption);
 
         // --- dawvc remote ---
-        var remoteCommand = new Command("remote", "Manage configured remote repositories (FR-REM-001..004)");
+        var remoteCommand = new Command("remote", "Manage filesystem and dawvc:// SSH remotes and branch upstreams");
         var remoteDirOption = new Option<string?>("--dir", "Repository directory");
+        remoteCommand.AddOption(remoteDirOption);
 
         var remoteAddCommand = new Command("add", "Add a remote repository");
         var remoteAddNameArg = new Argument<string>("name", "Name of the remote (e.g. origin)");
-        var remoteAddUrlArg = new Argument<string>("url", "URL or path of the remote repository");
+        var remoteAddUrlArg = new Argument<string>("url", "Repository path, network share or dawvc:// SSH URL");
         remoteAddCommand.AddArgument(remoteAddNameArg);
         remoteAddCommand.AddArgument(remoteAddUrlArg);
         remoteAddCommand.AddOption(remoteDirOption);
 
-        remoteAddCommand.SetHandler((name, url, dir) =>
+        remoteAddCommand.SetHandler(async (name, url, dir) =>
         {
             try
             {
                 var repoDir = ResolveRepoDirectory(dir);
                 var useCase = serviceProvider.GetRequiredService<RemoteUseCase>();
-                var remote = useCase.AddRemote(new RemoteAddRequest(repoDir, name, url));
+                var remote = await useCase.AddRemoteAsync(new RemoteAddRequest(repoDir, name, url), response?.Token ?? default);
+                if (response is not null) { response.Set(remote); return; }
                 AnsiConsole.MarkupLine($"[green]✓[/] Added remote '[yellow]{Markup.Escape(remote.Name.Value)}[/]' -> [cyan]{Markup.Escape(PathRedactor.Redact(remote.Url))}[/]");
             }
+            catch (Exception) when (response is not null) { throw; }
             catch (RepositoryBusyException ex) { WriteError(ex.Message, 11); }
             catch (WorkspaceRecoveryRequiredException ex) { WriteError(ex.Message, 10); }
             catch (Exception ex)
@@ -1100,13 +1136,14 @@ public static class Program
         remoteRemoveCommand.AddArgument(remoteRemoveNameArg);
         remoteRemoveCommand.AddOption(remoteDirOption);
 
-        remoteRemoveCommand.SetHandler((name, dir) =>
+        remoteRemoveCommand.SetHandler(async (name, dir) =>
         {
             try
             {
                 var repoDir = ResolveRepoDirectory(dir);
                 var useCase = serviceProvider.GetRequiredService<RemoteUseCase>();
-                var removed = useCase.RemoveRemote(new RemoteRemoveRequest(repoDir, name));
+                var removed = await useCase.RemoveRemoteAsync(new RemoteRemoveRequest(repoDir, name), response?.Token ?? default);
+                if (response is not null) { response.Removed(name, removed); return; }
                 if (removed)
                 {
                     AnsiConsole.MarkupLine($"[green]✓[/] Removed remote '[yellow]{Markup.Escape(name)}[/]'");
@@ -1116,6 +1153,7 @@ public static class Program
                     WriteError($"Remote '{name}' not found.", 1);
                 }
             }
+            catch (Exception) when (response is not null) { throw; }
             catch (RepositoryBusyException ex) { WriteError(ex.Message, 11); }
             catch (WorkspaceRecoveryRequiredException ex) { WriteError(ex.Message, 10); }
             catch (Exception ex)
@@ -1127,13 +1165,14 @@ public static class Program
         var remoteListCommand = new Command("list", "List configured remote repositories");
         remoteListCommand.AddOption(remoteDirOption);
 
-        remoteListCommand.SetHandler((dir) =>
+        remoteListCommand.SetHandler(async (dir) =>
         {
             try
             {
                 var repoDir = ResolveRepoDirectory(dir);
                 var useCase = serviceProvider.GetRequiredService<RemoteUseCase>();
-                var result = useCase.ListRemotes(new RemoteListRequest(repoDir));
+                var result = await useCase.ListRemotesAsync(new RemoteListRequest(repoDir), response?.Token ?? default);
+                if (response is not null) { response.Set(result); return; }
                 if (result.Remotes.Count == 0)
                 {
                     AnsiConsole.MarkupLine("[dim]No remotes configured.[/]");
@@ -1145,6 +1184,7 @@ public static class Program
                     AnsiConsole.MarkupLine($"[yellow]{Markup.Escape(rem.Name.Value)}[/]\t{Markup.Escape(PathRedactor.Redact(rem.Url))}");
                 }
             }
+            catch (Exception) when (response is not null) { throw; }
             catch (RepositoryBusyException ex) { WriteError(ex.Message, 11); }
             catch (WorkspaceRecoveryRequiredException ex) { WriteError(ex.Message, 10); }
             catch (Exception ex)
@@ -1169,9 +1209,11 @@ public static class Program
                 var result = serviceProvider.GetRequiredService<RemoteUseCase>().TrackRemote(new TrackRemoteRequest(
                     ResolveRepoDirectory(parsed.GetValueForOption(remoteDirOption)),
                     parsed.GetValueForArgument(trackRemoteArg), parsed.GetValueForArgument(trackBranchArg),
-                    parsed.GetValueForOption(trackLocalOption)), invocation.GetCancellationToken());
+                    parsed.GetValueForOption(trackLocalOption)), response?.Token ?? invocation.GetCancellationToken());
+                if (response is not null) { response.Set(result); return; }
                 AnsiConsole.MarkupLine($"[green]✓[/] {Markup.Escape(result.LocalBranch.Value)} tracks {Markup.Escape(result.RemoteName)}/{Markup.Escape(result.RemoteBranch.Value)}.");
             }
+            catch (Exception) when (response is not null) { throw; }
             catch (ArgumentException ex) { invocation.ExitCode = 7; WriteError(ex.Message); }
             catch (OperationCanceledException) { invocation.ExitCode = 130; WriteError("Upstream configuration cancelled."); }
             catch (RepositoryBusyException ex) { invocation.ExitCode = 11; WriteError(ex.Message); }
@@ -1183,11 +1225,12 @@ public static class Program
         remoteCommand.AddCommand(remoteAddCommand);
         remoteCommand.AddCommand(remoteRemoveCommand);
         remoteCommand.AddCommand(remoteListCommand);
-        remoteCommand.SetHandler((dir) =>
+        remoteCommand.SetHandler(async (dir) =>
         {
             var repoDir = ResolveRepoDirectory(dir);
             var useCase = serviceProvider.GetRequiredService<RemoteUseCase>();
-            var result = useCase.ListRemotes(new RemoteListRequest(repoDir));
+            var result = await useCase.ListRemotesAsync(new RemoteListRequest(repoDir), response?.Token ?? default);
+            if (response is not null) { response.Set(result); return; }
             if (result.Remotes.Count == 0)
             {
                 AnsiConsole.MarkupLine("[dim]No remotes configured.[/]");
@@ -1201,9 +1244,9 @@ public static class Program
         }, remoteDirOption);
 
         // --- dawvc fetch ---
-        var fetchCommand = new Command("fetch", "Fetch remote commits, snapshots, and blobs into quarantine and update remote-tracking refs (FR-FET-001..008)");
-        var fetchRemoteArg = new Argument<string?>("remote", () => null, "Remote name to fetch from (default: origin)");
-        var fetchBranchArg = new Argument<string?>("branch", () => null, "Branch name to fetch (default: all branches)");
+        var fetchCommand = new Command("fetch", "Download verified history and update tracking refs without changing working files");
+        var fetchRemoteArg = new Argument<string?>("remote", "Remote name to fetch from (default: origin)") { Arity = ArgumentArity.ZeroOrOne };
+        var fetchBranchArg = new Argument<string?>("branch", "Branch name to fetch (default: all branches)") { Arity = ArgumentArity.ZeroOrOne };
         var fetchDryRunOption = new Option<bool>("--dry-run", "Simulate fetch and calculate missing objects without modifying store");
         var fetchDirOption = new Option<string?>("--dir", "Repository directory");
 
@@ -1223,7 +1266,8 @@ public static class Program
             {
                 var repoDir = ResolveRepoDirectory(dir);
                 var useCase = serviceProvider.GetRequiredService<FetchUseCase>();
-                var result = await useCase.ExecuteAsync(new FetchRequest(repoDir, remote, branch, dryRun), invocation.GetCancellationToken());
+                var result = await useCase.ExecuteAsync(new FetchRequest(repoDir, remote, branch, dryRun), response?.Token ?? invocation.GetCancellationToken(), response?.Progress);
+                if (response is not null) { response.Set(result); return; }
 
                 if (result.IsDryRun)
                 {
@@ -1243,6 +1287,7 @@ public static class Program
                     AnsiConsole.MarkupLine($"  {action}[cyan]{Markup.Escape(result.RemoteName)}/{Markup.Escape(reference.Branch.Value)}[/] [dim]{oldTip}..{newTip}[/]");
                 }
             }
+            catch (Exception) when (response is not null) { throw; }
             catch (RemoteException ex)
             {
                 WriteError(ex.Message, 8);
@@ -1269,9 +1314,9 @@ public static class Program
         });
 
         // --- dawvc pull ---
-        var pullCommand = new Command("pull", "Fetch and integrate remote changes into the current branch (FR-PUL-001..012, AC-030..AC-037)");
-        var pullRemoteArg = new Argument<string?>("remote", () => null, "Remote name to pull from (default: configured upstream or origin)");
-        var pullBranchArg = new Argument<string?>("branch", () => null, "Remote source branch to integrate into the active local branch (default: upstream)");
+        var pullCommand = new Command("pull", "Fetch and fast-forward the active branch and working files");
+        var pullRemoteArg = new Argument<string?>("remote", "Remote name to pull from (default: configured upstream or origin)") { Arity = ArgumentArity.ZeroOrOne };
+        var pullBranchArg = new Argument<string?>("branch", "Source branch (default: matching upstream or active branch name)") { Arity = ArgumentArity.ZeroOrOne };
         var pullForceOption = new Option<bool>("--force", "Force pull on a dirty workspace after creating a full recovery copy");
         var pullFfOnlyOption = new Option<bool>("--ff-only", () => true, "Refuse to merge and only allow fast-forward updates");
         var pullDryRunOption = new Option<bool>("--dry-run", "Simulate pull without modifying workspace or tracking branches");
@@ -1297,7 +1342,8 @@ public static class Program
             {
                 var repoDir = ResolveRepoDirectory(dir);
                 var useCase = serviceProvider.GetRequiredService<PullUseCase>();
-                var result = await useCase.ExecuteAsync(new PullRequest(repoDir, remote, branch, force, ffOnly, dryRun), invocation.GetCancellationToken());
+                var result = await useCase.ExecuteAsync(new PullRequest(repoDir, remote, branch, force, ffOnly, dryRun), response?.Token ?? invocation.GetCancellationToken(), response?.Progress);
+                if (response is not null) { response.Set(result); return; }
 
                 if (result.IsDryRun)
                 {
@@ -1350,6 +1396,7 @@ public static class Program
                     AnsiConsole.MarkupLine($"  [dim]Reproducibility score:[/] [bold]{doc.ReproducibilityScore:P1}[/] ([green]{doc.InstalledPluginsCount}/{doc.RequiredPluginsCount}[/] plugins, [green]{doc.ResolvedAssetsCount}/{doc.ResolvedAssetsCount + doc.MissingAssetsCount}[/] samples)");
                 }
             }
+            catch (Exception) when (response is not null) { throw; }
             catch (DirtyWorkspaceException ex)
             {
                 WriteError($"Dirty working tree (Exit Code 4): {ex.Message}", 4);
@@ -1385,10 +1432,10 @@ public static class Program
         });
 
         // --- dawvc push ---
-        var pushCommand = new Command("push", "Push a local branch to a filesystem or dawvc:// SSH remote (fast-forward only)");
-        var pushRemoteArg = new Argument<string?>("remote", () => null, "Destination remote (default: upstream or origin)");
-        var pushBranchArg = new Argument<string?>("branch", () => null, "Local and destination branch (default: active branch/upstream)");
-        var pushDryRunOption = new Option<bool>("--dry-run", "Verify and preview without destination writes");
+        var pushCommand = new Command("push", "Publish committed history to a filesystem or dawvc:// SSH remote (fast-forward only)");
+        var pushRemoteArg = new Argument<string?>("remote", "Destination remote (default: upstream or origin)") { Arity = ArgumentArity.ZeroOrOne };
+        var pushBranchArg = new Argument<string?>("branch", "Branch to publish under the same name (default: active branch to its matching upstream or same name)") { Arity = ArgumentArity.ZeroOrOne };
+        var pushDryRunOption = new Option<bool>("--dry-run", "Check write access and preview the push without publishing");
         var pushDirOption = new Option<string?>("--dir", "Repository directory");
         pushCommand.AddArgument(pushRemoteArg);
         pushCommand.AddArgument(pushBranchArg);
@@ -1403,12 +1450,14 @@ public static class Program
                 var result = await useCase.ExecuteAsync(new PushRequest(
                     ResolveRepoDirectory(parsed.GetValueForOption(pushDirOption)),
                     parsed.GetValueForArgument(pushRemoteArg), parsed.GetValueForArgument(pushBranchArg),
-                    parsed.GetValueForOption(pushDryRunOption)), invocation.GetCancellationToken());
+                    parsed.GetValueForOption(pushDryRunOption)), response?.Token ?? invocation.GetCancellationToken(), response?.Progress);
+                if (response is not null) { response.Set(result); return; }
                 var action = result.IsDryRun ? "Would push" : "Pushed";
                 var message = result.UpToDate ? $"Already up to date: {result.RemoteName}/{result.RemoteBranch.Value}."
                     : $"{action} {result.LocalBranch.Value} to {result.RemoteName}/{result.RemoteBranch.Value}: {result.ObjectsTransferred} object(s), {FormatBytes(result.BytesTransferred)} payload.";
                 AnsiConsole.MarkupLine($"[green]✓[/] {Markup.Escape(PathRedactor.Redact(message))}");
             }
+            catch (Exception) when (response is not null) { throw; }
             catch (PushNonFastForwardException ex) { invocation.ExitCode = 9; WriteError(ex.Message); }
             catch (RemoteException ex) { invocation.ExitCode = 8; WriteError(ex.Message); }
             catch (InvalidEnvelopeException ex) { invocation.ExitCode = 3; WriteError(ex.Message); }
@@ -1425,9 +1474,9 @@ public static class Program
         });
 
         // --- dawvc clone ---
-        var cloneCommand = new Command("clone", "Clone a remote DAWVC repository into a new directory (FR-REM-001..012, FR-PUL-001..012)");
-        var cloneUrlArg = new Argument<string>("url", "URL, filesystem path, or network share of the remote repository to clone");
-        var cloneDirArg = new Argument<string?>("directory", () => null, "Target directory (default: folder name derived from repository)");
+        var cloneCommand = new Command("clone", "Copy a repository locally as a working project or bare repository");
+        var cloneUrlArg = new Argument<string>("url", "Repository path, network share or dawvc:// SSH URL");
+        var cloneDirArg = new Argument<string?>("directory", "Target directory (default: folder name derived from repository)") { Arity = ArgumentArity.ZeroOrOne };
         var cloneForceOption = new Option<bool>("--force", "Force clone into an existing directory");
 
         cloneCommand.AddArgument(cloneUrlArg);
@@ -1444,7 +1493,8 @@ public static class Program
                 var useCase = serviceProvider.GetRequiredService<CloneUseCase>();
                 var result = await useCase.ExecuteAsync(new CloneRequest(parsed.GetValueForArgument(cloneUrlArg),
                     parsed.GetValueForArgument(cloneDirArg), parsed.GetValueForOption(cloneForceOption),
-                    parsed.GetValueForOption(cloneBareOption)), invocation.GetCancellationToken());
+                    parsed.GetValueForOption(cloneBareOption)), response?.Token ?? invocation.GetCancellationToken(), response?.Progress);
+                if (response is not null) { response.Set(result); return; }
 
                 AnsiConsole.MarkupLine($"[green]✓[/] Cloned project [bold]{Markup.Escape(result.ProjectName)}[/] into [cyan]{Markup.Escape(PathRedactor.Redact(result.TargetDirectory))}[/]");
                 if (result.HeadCommit.HasValue)
@@ -1468,6 +1518,7 @@ public static class Program
                     AnsiConsole.MarkupLine($"  [dim]Reproducibility score:[/] [bold]{doc.ReproducibilityScore:P1}[/] ([green]{doc.InstalledPluginsCount}/{doc.RequiredPluginsCount}[/] plugins, [green]{doc.ResolvedAssetsCount}/{doc.ResolvedAssetsCount + doc.MissingAssetsCount}[/] samples)");
                 }
             }
+            catch (Exception) when (response is not null) { throw; }
             catch (RemoteException ex)
             {
                 WriteError(ex.Message, 8);
@@ -1517,8 +1568,20 @@ public static class Program
         rootCommand.AddCommand(fsckCommand);
         rootCommand.AddCommand(recoverCommand);
 
+        var machine = new JsonResponse();
+        machine.Register(rootCommand);
+        if (JsonResponse.Requested(args))
+        {
+            response = machine;
+            return await response.RunAsync(rootCommand, args);
+        }
+
         Environment.ExitCode = 0;
-        var exitCode = await rootCommand.InvokeAsync(args);
+        var parser = new CommandLineBuilder(rootCommand)
+            .UseDefaults()
+            .UseHelp(CliHelp.Configure)
+            .Build();
+        var exitCode = await parser.InvokeAsync(args);
         return exitCode != 0 ? exitCode : Environment.ExitCode;
     }
 
@@ -1549,7 +1612,7 @@ public static class Program
         var found = FileSystemRepositoryContext.FindRoot(Directory.GetCurrentDirectory());
         if (found is null)
         {
-            throw new InvalidOperationException("Not a DAWVC repository (or any of the parent directories). Run 'dawvc init' first.");
+            throw new RepositoryNotFoundException("Not a DAWVC repository (or any of the parent directories). Run 'dawvc init' first.");
         }
 
         return found;

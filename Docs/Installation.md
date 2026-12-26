@@ -1,5 +1,8 @@
 # Installation & Setup Guide
 
+For a host machine, follow the [SSH receiver installation guide](../packaging/self-host/README.md).
+The Windows client requirements below apply to the self-contained CLI download.
+
 **Target Platform:** Windows 11 x64  
 **Runtime Requirement:** None (Self-contained single executable)  
 **License:** MIT

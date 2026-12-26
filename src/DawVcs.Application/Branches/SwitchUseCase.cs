@@ -1,5 +1,6 @@
 using DawVcs.Application.Adapters;
 using DawVcs.Application.Checkouts;
+using DawVcs.Application.Common;
 using DawVcs.Application.Operations;
 using DawVcs.Application.Recovery;
 using DawVcs.Domain.Common;
@@ -40,7 +41,10 @@ public sealed class SwitchUseCase
         _adapterRegistry = adapterRegistry;
     }
 
-    public async Task<SwitchResult> ExecuteAsync(SwitchRequest request, CancellationToken cancellationToken = default)
+    public Task<SwitchResult> ExecuteAsync(SwitchRequest request, CancellationToken cancellationToken = default)
+        => ExecuteAsync(request, cancellationToken, null);
+
+    public async Task<SwitchResult> ExecuteAsync(SwitchRequest request, CancellationToken cancellationToken, IProgress<OperationProgress>? progress)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.RepositoryDirectory);
@@ -116,7 +120,7 @@ public sealed class SwitchUseCase
 
             try
             {
-                checkoutResult = await checkoutUseCase.ExecuteAsync(checkoutRequest, cancellationToken).ConfigureAwait(false);
+                checkoutResult = await checkoutUseCase.ExecuteAsync(checkoutRequest, cancellationToken, progress is null ? null : new NestedOperationProgress(progress)).ConfigureAwait(false);
             }
             catch
             {

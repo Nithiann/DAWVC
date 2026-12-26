@@ -1,0 +1,12 @@
+{
+  "Repositories": {
+    "projects/song": {
+      "Path": "/srv/dawvc/song",
+      "AllowPush": false
+    }
+  },
+  "SessionTimeoutSeconds": 600,
+  "MaxRequests": 100000,
+  "MaxObjectBytes": 8589934592,
+  "MaxTransferBytes": 34359738368
+}

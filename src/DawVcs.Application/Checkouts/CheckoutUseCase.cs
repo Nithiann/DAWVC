@@ -351,7 +351,7 @@ public class CheckoutUseCase : IUseCase<CheckoutRequest, CheckoutResult>
             }
         }
 
-        progress?.Report(new OperationProgress(OperationStage.ResolvingDependencies));
+        progress?.Report(new OperationProgress(OperationStage.ResolvingDependencies) { Published = PublishedChange.Workspace });
 
         // 10. Dependency Resolution & Local Bindings (FR-BND-001..009, FR-CHK-014, FR-CHK-015, AC-013)
         var resolvedBindings = new List<DependencyBinding>();
@@ -665,7 +665,7 @@ public class CheckoutUseCase : IUseCase<CheckoutRequest, CheckoutResult>
             }
         }
 
-        progress?.Report(new OperationProgress(OperationStage.ResolvingDependencies));
+        progress?.Report(new OperationProgress(OperationStage.ResolvingDependencies) { Published = PublishedChange.Workspace });
 
         // 7. Dependency Resolution & Local Bindings
         var resolvedBindings = new List<DependencyBinding>();

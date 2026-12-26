@@ -26,6 +26,8 @@ public sealed record CommitRequest(
     internal RepositoryOperation? Operation { get; init; }
 }
 
+public sealed class NothingToCommitException() : InvalidOperationException("Nothing to commit, working tree clean.");
+
 public sealed record CommitResult(
     CommitId CommitId,
     SnapshotId SnapshotId,
@@ -344,7 +346,7 @@ public sealed class CommitUseCase : IUseCase<CommitRequest, CommitResult>
         // 7. Rejection of no-op commits (FR-COM-003)
         if (parentSnapshot is not null && parentSnapshot.Project.AggregateHash == projectArtifact.AggregateHash)
         {
-            throw new InvalidOperationException("Nothing to commit, working tree clean.");
+            throw new NothingToCommitException();
         }
 
         // 8. Store snapshot object in object store
@@ -375,7 +377,15 @@ public sealed class CommitUseCase : IUseCase<CommitRequest, CommitResult>
         await context.UpdateBranchCommitAsync(currentBranch, commit.Id, cancellationToken).ConfigureAwait(false);
 
         // 11. Clear staging index upon successful commit (FR-STG-001)
-        await context.StagingIndex.ClearStagedEntriesAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            progress?.Report(new OperationProgress(OperationStage.UpdatingReferences, 1, 1) { Published = PublishedChange.LocalBranch });
+        }
+        finally
+        {
+            // After publication neither cancellation nor a failed observer may skip index cleanup.
+            await context.StagingIndex.ClearStagedEntriesAsync(CancellationToken.None).ConfigureAwait(false);
+        }
 
         return new CommitResult(
             commit.Id,

@@ -24,6 +24,8 @@ internal sealed record WireResponse
 {
     [JsonRequired]
     public int Version { get; init; } = 1;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public WireCapabilities? Capabilities { get; init; }
     public string? Error { get; init; }
     public string? Configuration { get; init; }
     public WireRef[]? Refs { get; init; }

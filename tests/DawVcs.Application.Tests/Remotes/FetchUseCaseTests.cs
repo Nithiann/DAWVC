@@ -122,14 +122,15 @@ public sealed class FetchUseCaseTests
     [InlineData(false, false)]
     [InlineData(true, false)]
     [InlineData(false, true)]
-    public async Task ExecuteAsync_BlobProgress_AdvancesOnlyAfterVerification(bool corruptBlob, bool dryRun)
+    [InlineData(false, false, true)]
+    public async Task ExecuteAsync_BlobProgress_AdvancesOnlyAfterVerification(bool corruptBlob, bool dryRun, bool interrupt = false)
     {
         ConfigureExistingCommit();
         var directory = Path.Combine(Path.GetTempPath(), "dawvc_fetch_progress_" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
         try
         {
-            var blobPayload = "audio payload"u8.ToArray();
+            var blobPayload = interrupt ? new byte[256 * 1024] : "audio payload"u8.ToArray();
             var blobHash = Blake3ContentHasher.Hash(blobPayload);
             var snapshotPayload = CanonicalJsonSerializer.SerializeCanonical(new SnapshotPayloadDto
             {
@@ -156,8 +157,28 @@ public sealed class FetchUseCaseTests
                 .Returns(call => Path.Combine(directory, call.Arg<ContentHash>().ToString()));
             _quarantineStore.CreateIncomingWriteStreamAsync(Arg.Any<ContentHash>(), Arg.Any<CancellationToken>())
                 .Returns(call => (Stream)File.Create(Path.Combine(directory, call.Arg<ContentHash>().ToString())));
-            var progress = new RecordingRemoteProgress();
-            var act = () => _useCase.ExecuteAsync(new FetchRequest("C:\\repo", DryRun: dryRun), default, progress);
+            using var cancel = new CancellationTokenSource();
+            var progress = new RecordingRemoteProgress
+            {
+                OnReport = value =>
+                {
+                    if (interrupt && value.BytesProcessed > 0) cancel.Cancel();
+                }
+            };
+            var act = () => _useCase.ExecuteAsync(new FetchRequest(directory, DryRun: dryRun), cancel.Token, progress);
+
+            if (interrupt)
+            {
+                await act.Should().ThrowAsync<OperationCanceledException>();
+                var last = progress.Reports.Last();
+                last.Completed.Should().Be(0);
+                last.BytesProcessed.Should().BeGreaterThan(0).And.BeLessThan(blobPayload.Length);
+                last.TotalBytes.Should().Be(blobPayload.Length);
+                progress.Reports.Should().NotContain(p => p.Stage == OperationStage.Completed || p.Published != null);
+                await _quarantineStore.DidNotReceiveWithAnyArgs().PromoteAsync(default!, default);
+                await _context.DidNotReceiveWithAnyArgs().UpdateRemoteTrackingCommitAsync(default!, default, default, default);
+                return;
+            }
 
             if (corruptBlob && !dryRun)
             {
